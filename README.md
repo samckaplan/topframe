@@ -18,22 +18,27 @@ topframe humanize draft.txt --level strong
 
 ## Install
 
-Nothing to install, if you have Python 3.9+:
+There are **no dependencies**. Pick whichever line fits your machine.
+
+**Run it from a checkout, no install, works from any directory:**
 
 ```sh
 git clone https://github.com/samckaplan/topframe
 cd topframe
-python3 -m topframe --version
+./bin/topframe --version
+./bin/topframe serve
 ```
 
-Or install the `topframe` command:
+**Or install the `topframe` command:**
 
 ```sh
-pip install .
-topframe --version
+python3 -m venv ~/.venvs/topframe && ~/.venvs/topframe/bin/pip install .
+~/.venvs/topframe/bin/topframe serve
 ```
 
-There are **no dependencies**. `pip install` pulls down one small pure-Python package and nothing else.
+If `topframe` is not found after `pip install .`, you are either outside a
+virtualenv or `~/.local/bin` / `~/Library/Python/*/bin` is not on `PATH`. The
+`./bin/topframe` launcher above has no such problem.
 
 ## The web UI
 

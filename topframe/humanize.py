@@ -114,6 +114,14 @@ class Humanizer:
             return text
         self.stats["em_dashes"] += n
 
+        # A pair of dashes around a short aside is a parenthetical: keep it
+        # parenthetical instead of flattening it into two commas.
+        for aside in re.findall(r"[ \t]*\u2014[^\u2014]{1,120}?\u2014[ \t]*", text):
+            inner = aside.strip(" \t\u2014")
+            if 1 <= len(tx.words(inner)) <= 14:
+                text = text.replace(aside, " (" + inner + ") ", 1)
+                self.stats["parentheticals"] += 1
+
         def swap(match: "re.Match[str]") -> str:
             tail = text[match.end():]
             first = (tx.words(tail) or [""])[0].lower().split("'")[0]

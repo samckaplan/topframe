@@ -62,6 +62,15 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("cannot read", result.stderr)
 
+    def test_launcher_runs_from_any_directory(self):
+        launcher = os.path.join(ROOT, "bin", "topframe")
+        result = subprocess.run(
+            [launcher, "--version"], cwd=__import__("tempfile").gettempdir(),
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("topframe", result.stdout)
+
     def test_bench_runs(self):
         result = run("bench", "--repeat", "2")
         self.assertEqual(result.returncode, 0)

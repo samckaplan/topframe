@@ -71,6 +71,7 @@
     splits: "splits",
     openers: "openers",
     merges: "joins",
+    parentheticals: "asides",
   };
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -484,6 +485,10 @@
     els.copy.addEventListener("click", copy);
     els.download.addEventListener("click", download);
     els.use.addEventListener("click", useAsInput);
+
+    const onScroll = () => document.body.classList.toggle("is-scrolled", window.scrollY > 2);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
 
     document.addEventListener("keydown", (event) => {
       const mod = event.metaKey || event.ctrlKey;

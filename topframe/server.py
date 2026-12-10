@@ -193,7 +193,15 @@ def serve(
     open_browser: bool = True,
     verbose: bool = False,
 ) -> int:
-    server = make_server(host, port, verbose=verbose)
+    try:
+        server = make_server(host, port, verbose=verbose)
+    except OSError as exc:
+        print(
+            "topframe: cannot listen on %s:%d (%s).\n"
+            "          try another port: topframe serve --port 0" % (host, port, exc.strerror or exc),
+            file=sys.stderr,
+        )
+        return 2
     bound_host, bound_port = server.server_address[:2]
     url = "http://%s:%d/" % (bound_host, bound_port)
     print("topframe ui  " + url)

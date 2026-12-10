@@ -36,6 +36,12 @@ class HumanizeTests(unittest.TestCase):
         self.assertIn("don't", out)
         self.assertIn("They aren't", out)
 
+    def test_a_dash_pair_becomes_a_parenthetical(self):
+        text = "The plan \u2014 a short but clear one \u2014 works well for everyone."
+        out = humanize(text, "light")["text"]
+        self.assertIn("(a short but clear one)", out)
+        self.assertNotIn("\u2014", out)
+
     def test_em_dashes_are_removed(self):
         out = humanize("Revenue grew \u2014 fast \u2014 last year.")["text"]
         self.assertNotIn("\u2014", out)
