@@ -140,7 +140,10 @@ A fixed pipeline of string passes, applied in order. No generation, so it cannot
 7. **Short-sentence joins** (strong). Two very short sentences starting with a pronoun get folded into one compound sentence, then openers are varied with markers the detector does not count as machine transitions.
 
 The reasoning behind each pass, and the research it comes from, is in
-[docs/HOW-HUMANS-WRITE.md](docs/HOW-HUMANS-WRITE.md).
+[docs/HOW-HUMANS-WRITE.md](docs/HOW-HUMANS-WRITE.md). The wider detector and
+humanization literature — what attacks work, what has been defended against,
+and why rule-based rewriting is the weak end of the curve — is reviewed in
+[docs/DETECTION-RESEARCH.md](docs/DETECTION-RESEARCH.md).
 
 Levels: `light` = passes 1–4, `medium` = + splits, `strong` = + joins and openers. Everything is seeded and deterministic: the same input and seed produce byte-identical output. `--json` returns a count of what each pass actually changed, and the UI renders it as chips.
 
@@ -151,7 +154,11 @@ The humanizer is honest about its own effect: it re-scores the result, and both 
 This is the part that matters most, so read it twice.
 
 - **A score is a style hint, not an authorship verdict.** Detectors disagree with each other constantly. This tool, GPTZero, Turnitin, and a language model's own guess can hand you four different answers on the same paragraph. Any tool claiming 99% accuracy on AI detection is selling something.
-- **This is not built to beat a specific detector, and it won't.** GPTZero's public documentation describes a deep-learning sentence classifier plus a "Paraphraser Shield" trained against exactly this kind of rewriting. A rules engine changes surface style; it does not change another model's probability score for the text. If a detector still says "AI" after a rewrite, that is expected, and [docs/HOW-HUMANS-WRITE.md](docs/HOW-HUMANS-WRITE.md) explains what it is reacting to and what a rewriter can't reach.
+- **This is not built to beat a specific detector, and it won't.** The
+  [research review](docs/DETECTION-RESEARCH.md) summarises why: the only
+  technique with published success against commercial detectors is
+  sequence-level paraphrase by a large language model, and even that is being
+  closed off by adversarial training and watermarks. GPTZero's public documentation describes a deep-learning sentence classifier plus a "Paraphraser Shield" trained against exactly this kind of rewriting. A rules engine changes surface style; it does not change another model's probability score for the text. If a detector still says "AI" after a rewrite, that is expected, and [docs/HOW-HUMANS-WRITE.md](docs/HOW-HUMANS-WRITE.md) explains what it is reacting to and what a rewriter can't reach.
 - **No invisible-character games.** Zero-width spaces, homoglyphs and similar steganography are not implemented here and will not be. They are detection evasion rather than writing improvement, they break copy-paste, and they are exactly what the `[hidden]`-style hacks deserve.
 - **Rewrite quality is bounded by the rules.** It preserves meaning, but rule-based edits can produce stiff or slightly odd phrasing. Read the output. The rulebook is small enough to audit; if a rule makes bad text, delete the rule.
 - **Do not use it to misrepresent authorship.** Cleaning up your own draft, tightening your tone, or checking whether your writing *looks* machine-generated are all fine. Submitting work that claims an author it does not have is not, and the tool is not designed to be good at that.
