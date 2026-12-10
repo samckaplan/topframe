@@ -54,6 +54,31 @@ The last two are the important ones. A rules engine can rearrange the surface
 of a text. It cannot add the specific detail, the opinion, the thing left out,
 or the risk taken that make a piece feel written by a person.
 
+## Why more rules will not flip a model-based detector
+
+Two results from the detection literature make the ceiling explicit.
+
+**Paraphrase, not word swaps, is what moves detectors.** Krishna et al. built
+DIPPER, an 11B-parameter paraphrase model, and used it on output from three
+LLMs. It evaded watermarking, **GPTZero**, DetectGPT and OpenAI's classifier —
+for example dropping DetectGPT's detection accuracy from 70.3% to 4.6% at a 1%
+false-positive rate. Their conclusion is the important part: the effective
+attack is *sequence-level paraphrase by a large language model*, not
+substituting individual words. Their defense is retrieval of previously
+generated sequences, which caught 80–97% of paraphrased output.
+
+**The detectors themselves are not reliable either.** OpenAI's own classifier
+caught 26% of AI text at a 9% false-positive rate, and was withdrawn in July
+2023 "due to its low rate of accuracy." Their limitations section says plainly
+that AI-written text can be edited to evade classifiers and that neural
+classifiers are poorly calibrated outside their training data.
+
+Put together: a rules engine that changes a few percent of tokens is not the
+mechanism that moves these models, and the mechanism that does move them is a
+large paraphrase model. `topframe` deliberately contains no such model. It
+cleans up prose; it does not produce an adversarial paraphrase, and it will not
+beat GPTZero's paraphraser shield.
+
 ## What this means in practice
 
 - Run `topframe detect` and it will tell you which *measurable* patterns are
@@ -78,3 +103,9 @@ or the risk taken that make a piece feel written by a person.
   (Patterns, 2023): <https://arxiv.org/abs/2304.02819>
 - Guo et al., *How Close is ChatGPT to Human Experts? Comparison Corpus,
   Evaluation, and Detection* (HC3, 2023): <https://arxiv.org/abs/2301.07597>
+- Krishna et al., *Paraphrasing evades detectors of AI-generated text, but
+  retrieval is an effective defense* (NeurIPS 2023):
+  <https://arxiv.org/abs/2303.13408>
+- OpenAI, *New AI classifier for indicating AI-written text* — 26% true
+  positives, 9% false positives, withdrawn July 2023:
+  <https://openai.com/index/new-ai-classifier-for-indicating-ai-written-text/>
