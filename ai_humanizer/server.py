@@ -1,4 +1,4 @@
-"""Local web UI for topframe.
+"""Local web UI for ai-humanizer.
 
 Deliberately boring transport: ``http.server`` from the standard library, bound
 to loopback, serving static files and one JSON endpoint. No Flask, no Node, no
@@ -38,7 +38,7 @@ def _rss_mb() -> float:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    server_version = "topframe/" + __version__
+    server_version = "ai_humanizer/" + __version__
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A003
@@ -160,8 +160,8 @@ def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True,
         server = make_server(host, port, verbose=verbose)
     except OSError as exc:
         print(
-            "topframe: cannot listen on %s:%d (%s).\n"
-            "          try another port: topframe serve --port 0"
+            "ai-humanizer: cannot listen on %s:%d (%s).\n"
+            "          try another port: ai-humanizer serve --port 0"
             % (host, port, exc.strerror or exc),
             file=sys.stderr,
         )
@@ -169,7 +169,7 @@ def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True,
 
     bound_host, bound_port = server.server_address[:2]
     url = "http://%s:%d/" % (bound_host, bound_port)
-    print("topframe ui  " + url)
+    print("ai-humanizer ui  " + url)
     print("             ctrl-c to stop")
     if open_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()

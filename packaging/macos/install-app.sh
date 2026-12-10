@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build and install a double-clickable Topframe.app that starts the local
+# Build and install a double-clickable AI Humanizer.app that starts the local
 # server and opens the UI in your browser.
 #
 #   ./packaging/macos/install-app.sh
@@ -9,16 +9,16 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-VERSION=$(PYTHONPATH="$ROOT" python3 -c 'import topframe; print(topframe.__version__)')
+VERSION=$(PYTHONPATH="$ROOT" python3 -c 'import ai_humanizer; print(ai_humanizer.__version__)')
 
 TARGET=${TARGET:-/Applications}
 if [ ! -w "$TARGET" ]; then
     TARGET="$HOME/Applications"
     mkdir -p "$TARGET"
 fi
-APP="$TARGET/Topframe.app"
+APP="$TARGET/AI Humanizer.app"
 
-echo "installing $APP (topframe $VERSION)"
+echo "installing $APP (ai-humanizer $VERSION)"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -74,13 +74,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Topframe</string>
-    <key>CFBundleDisplayName</key><string>Topframe</string>
-    <key>CFBundleIdentifier</key><string>dev.topframe.launcher</string>
+    <key>CFBundleName</key><string>AI Humanizer</string>
+    <key>CFBundleDisplayName</key><string>AI Humanizer</string>
+    <key>CFBundleIdentifier</key><string>dev.ai-humanizer.launcher</string>
     <key>CFBundleVersion</key><string>${VERSION}</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleExecutable</key><string>Topframe</string>
+    <key>CFBundleExecutable</key><string>AI Humanizer</string>
     <key>CFBundleSignature</key><string>????</string>
     ${ICON_KEY}
     <key>LSMinimumSystemVersion</key><string>11.0</string>
@@ -93,9 +93,9 @@ PLIST
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 
 # ---------------------------------------------------------------- launcher
-cat > "$APP/Contents/MacOS/Topframe" <<'LAUNCHER'
+cat > "$APP/Contents/MacOS/AI Humanizer" <<'LAUNCHER'
 #!/bin/sh
-# Starts topframe on the first unused port at or after $TOPFRAME_PORT and opens
+# Starts ai-humanizer on the first unused port at or after $TOPFRAME_PORT and opens
 # the UI. If a server is already answering, it just opens the browser.
 set -u
 
@@ -103,12 +103,12 @@ ROOT="${TOPFRAME_ROOT:-__ROOT__}"
 PORT="${TOPFRAME_PORT:-8765}"
 URL="http://127.0.0.1:${PORT}/"
 
-if [ -x "$ROOT/bin/topframe" ]; then
-    RUN="$ROOT/bin/topframe"
-elif command -v topframe >/dev/null 2>&1; then
-    RUN=$(command -v topframe)
+if [ -x "$ROOT/bin/ai-humanizer" ]; then
+    RUN="$ROOT/bin/ai-humanizer"
+elif command -v ai-humanizer >/dev/null 2>&1; then
+    RUN=$(command -v ai-humanizer)
 else
-    osascript -e 'display alert "topframe not found" message "The topframe folder is missing. Re-download the repo or run packaging/macos/install-app.sh again."' >/dev/null 2>&1
+    osascript -e 'display alert "ai-humanizer not found" message "The ai-humanizer folder is missing. Re-download the repo or run packaging/macos/install-app.sh again."' >/dev/null 2>&1
     exit 1
 fi
 
@@ -124,7 +124,7 @@ if ! healthy; then
             break
         fi
     done
-    "$RUN" serve --port "$PORT" --no-open >/tmp/topframe-launch.log 2>&1 &
+    "$RUN" serve --port "$PORT" --no-open >/tmp/ai-humanizer-launch.log 2>&1 &
     i=0
     while [ "$i" -lt 20 ]; do
         sleep 0.25
@@ -134,7 +134,7 @@ if ! healthy; then
 fi
 
 if ! healthy; then
-    osascript -e 'display alert "topframe could not start" message "Open Terminal and run ~/topframe/bin/topframe serve to see the error."' >/dev/null 2>&1
+    osascript -e 'display alert "ai-humanizer could not start" message "Open Terminal and run ~/ai_humanizer/bin/ai-humanizer serve to see the error."' >/dev/null 2>&1
     exit 1
 fi
 
@@ -142,17 +142,17 @@ fi
 exit 0
 LAUNCHER
 
-python3 - "$APP/Contents/MacOS/Topframe" "$ROOT" <<PY
+python3 - "$APP/Contents/MacOS/AI Humanizer" "$ROOT" <<PY
 import sys
 path, root = sys.argv[1], sys.argv[2]
 body = open(path, encoding="utf-8").read().replace("__ROOT__", root)
 open(path, "w", encoding="utf-8").write(body)
 PY
 
-chmod +x "$APP/Contents/MacOS/Topframe"
+chmod +x "$APP/Contents/MacOS/AI Humanizer"
 touch "$APP"
 mdimport "$APP" >/dev/null 2>&1 || true
 
 echo "done. open it from Applications or Spotlight."
-echo "server log: /tmp/topframe-launch.log"
-echo "stop it with: pkill -f 'topframe serve'"
+echo "server log: /tmp/ai-humanizer-launch.log"
+echo "stop it with: pkill -f 'ai-humanizer serve'"

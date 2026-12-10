@@ -3,16 +3,16 @@
 Small project, small surface area. Most changes are one of three things:
 
 1. **A new rewrite rule.** Add a `(phrase, replacement)` pair to
-   `REPLACEMENTS` in `topframe/lexicons.py`. Rules are applied in order, so
+   `REPLACEMENTS` in `ai_humanizer/lexicons.py`. Rules are applied in order, so
    put longer, more specific phrases above shorter ones. If the phrase ends in
    a comma it is treated as a sentence opener and only fires at the start of a
    sentence. Add a test in `tests/test_humanize.py`.
-2. **A new detection feature.** Compute it in `topframe/features.py`, then add
-   an entry to `RAMPS` in `topframe/detect.py` with a weight and two anchor
+2. **A new detection feature.** Compute it in `ai_humanizer/features.py`, then add
+   an entry to `RAMPS` in `ai_humanizer/detect.py` with a weight and two anchor
    values: what a human typically writes, and what a model typically writes.
    Keep the weights summing to 1.0 (there is a test for this).
 3. **A bug fix.** Reproduce it in a test first, then fix it.
-4. **A UI change.** `topframe/ui/` is plain HTML, CSS and JS with no build step
+4. **A UI change.** `ai_humanizer/ui/` is plain HTML, CSS and JS with no build step
    and no framework. Keep it that way: no CDN links, no web fonts, no bundler.
    Add a screenshot to `assets/` if you change the layout meaningfully.
 

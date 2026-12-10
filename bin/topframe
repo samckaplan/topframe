@@ -1,9 +1,0 @@
-#!/bin/sh
-# Run topframe straight from a checkout, from any working directory, without
-# installing anything.
-#
-#   ./bin/topframe serve
-#   ./bin/topframe detect draft.txt
-set -e
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m topframe "$@"

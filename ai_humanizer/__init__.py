@@ -1,11 +1,11 @@
-"""topframe: a rule-based humanizer for prose.
+"""ai-humanizer: a rule-based humanizer for prose.
 
 Detection lives in its own project (topframe-detect) on purpose: a rewriter
 should not be graded by the same logic it optimises.
 
 Public API::
 
-    from topframe import humanize
+    from ai_humanizer import humanize
 
     humanize(text, "strong")   -> {"text": "...", "changes": {...}}
 """

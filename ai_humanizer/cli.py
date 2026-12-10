@@ -1,4 +1,4 @@
-"""Command line interface for topframe."""
+"""Command line interface for ai-humanizer."""
 
 import argparse
 import importlib
@@ -15,7 +15,7 @@ from . import text as tx
 # the module name with the public function in __init__.py.
 humanizer = importlib.import_module(".humanize", __package__)
 
-BANNER = "topframe"
+BANNER = "ai-humanizer"
 
 _SAMPLE = (
     "In today's fast-paced world, leveraging AI tools has become a pivotal "
@@ -55,7 +55,7 @@ def cmd_humanize(args: argparse.Namespace) -> int:
     if not args.quiet and not args.json:
         changes = result["changes"]
         label = ", ".join("%s=%d" % (k, v) for k, v in sorted(changes.items())) or "no rules fired"
-        print("[topframe] level=%s  %s" % (args.level, label), file=sys.stderr)
+        print("[ai-humanizer] level=%s  %s" % (args.level, label), file=sys.stderr)
     return 0
 
 
@@ -96,7 +96,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog=BANNER,
         description="Rule-based rewriting. No model, no network.",
     )
-    parser.add_argument("--version", action="version", version="topframe " + __version__)
+    parser.add_argument("--version", action="version", version="ai-humanizer " + __version__)
     subs = parser.add_subparsers(dest="command", required=True)
 
     h = subs.add_parser("humanize", help="rewrite text with deterministic rules")
@@ -132,7 +132,7 @@ def main(argv: Optional[list] = None) -> int:
     try:
         return int(args.func(args) or 0)
     except FileNotFoundError as exc:
-        print("topframe: cannot read %s" % exc.filename, file=sys.stderr)
+        print("ai-humanizer: cannot read %s" % exc.filename, file=sys.stderr)
         return 2
     except BrokenPipeError:
         return 0

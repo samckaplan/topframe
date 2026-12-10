@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def run(*args, stdin=None):
     return subprocess.run(
-        [sys.executable, "-m", "topframe"] + list(args),
+        [sys.executable, "-m", "ai_humanizer"] + list(args),
         cwd=ROOT, input=stdin, capture_output=True, text=True,
     )
 
@@ -18,7 +18,7 @@ class CliTests(unittest.TestCase):
     def test_version(self):
         result = run("--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("topframe", result.stdout)
+        self.assertIn("ai-humanizer", result.stdout)
 
     def test_humanize_writes_to_file(self):
         import tempfile
@@ -55,13 +55,13 @@ class CliTests(unittest.TestCase):
         self.assertIn("peak RSS", result.stdout)
 
     def test_launcher_runs_from_any_directory(self):
-        launcher = os.path.join(ROOT, "bin", "topframe")
+        launcher = os.path.join(ROOT, "bin", "ai-humanizer")
         result = subprocess.run(
             [launcher, "--version"], cwd=__import__("tempfile").gettempdir(),
             capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 0)
-        self.assertIn("topframe", result.stdout)
+        self.assertIn("ai-humanizer", result.stdout)
 
 
 if __name__ == "__main__":

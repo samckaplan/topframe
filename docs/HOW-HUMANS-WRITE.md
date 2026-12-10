@@ -1,6 +1,6 @@
 # How humans write, and what a rewriter can and cannot do about it
 
-Notes behind the rules in `topframe/lexicons.py`. This is why the tool works
+Notes behind the rules in `ai_humanizer/lexicons.py`. This is why the tool works
 the way it does, and why it is not a detector bypass.
 
 ## What the detectors actually look at
@@ -37,7 +37,7 @@ Two independent findings worth keeping in mind:
 These are the differences that are robust enough to be worth encoding as rules.
 Each one maps to something in this repo.
 
-| Human trait | Machine tendency | What topframe does |
+| Human trait | Machine tendency | What ai-humanizer does |
 | --- | --- | --- |
 | **Bursty sentence lengths** — a 4-word sentence next to a 34-word one | even 15–20 word march | prefers split points that leave a short clause; joins very short pairs; keeps some long sentences |
 | **Contractions** — `it's`, `don't`, `would've` | almost none in formal output | 49 contraction rules, applied first |
@@ -75,7 +75,7 @@ classifiers are poorly calibrated outside their training data.
 
 Put together: a rules engine that changes a few percent of tokens is not the
 mechanism that moves these models, and the mechanism that does move them is a
-large paraphrase model. `topframe` deliberately contains no such model. It
+large paraphrase model. `ai-humanizer` deliberately contains no such model. It
 cleans up prose; it does not produce an adversarial paraphrase, and it will not
 beat GPTZero's paraphraser shield.
 
@@ -84,7 +84,7 @@ beat GPTZero's paraphraser shield.
 - Run the sibling detector, `topframe-detect`, and it will tell you which
   *measurable* patterns are still machine-like. That is a real, explainable
   signal, and it is kept separate so the rewriter is not grading itself.
-- `topframe humanize` will meaningfully reduce those patterns on the page:
+- `ai-humanizer humanize` will meaningfully reduce those patterns on the page:
   clichés, inflated vocabulary, uniform rhythm, dash soup.
 - It will **not** reliably flip a specific commercial detector, because that
   detector is a different model trained against this class of rewriting. If

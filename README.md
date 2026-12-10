@@ -1,13 +1,13 @@
-# topframe
+# ai-humanizer
 
 **Deterministic rewriting for machine-shaped prose. No model, no network, ~11 MB.**
 
-`topframe` takes text that reads like a model wrote it and edits the surface
+`ai-humanizer` takes text that reads like a model wrote it and edits the surface
 patterns: clichés, inflated vocabulary, uniform rhythm, em-dash soup, missing
-contractions. Every change is a rule you can read in `topframe/lexicons.py`, so
+contractions. Every change is a rule you can read in `ai_humanizer/lexicons.py`, so
 it cannot invent a fact, a name, or a citation.
 
-![topframe's rewrite view with the clean text, change chips and diff tab](assets/ui-rewrite.png)
+![ai-humanizer's rewrite view with the clean text, change chips and diff tab](assets/ui-rewrite.png)
 
 Detection is deliberately **not** part of this repo. A rewriter should not be
 graded by the logic it optimises, so scoring lives in a separate project:
@@ -18,36 +18,36 @@ graded by the logic it optimises, so scoring lives in a separate project:
 No dependencies. Run it from a checkout, from any directory:
 
 ```sh
-git clone https://github.com/samckaplan/topframe
-cd topframe
-./bin/topframe --version
-./bin/topframe serve          # web UI on 127.0.0.1:8765
+git clone https://github.com/samckaplan/ai-humanizer
+cd ai-humanizer
+./bin/ai-humanizer --version
+./bin/ai-humanizer serve          # web UI on 127.0.0.1:8765
 ```
 
 Or install the command:
 
 ```sh
-python3 -m venv ~/.venvs/topframe && ~/.venvs/topframe/bin/pip install .
-~/.venvs/topframe/bin/topframe humanize draft.txt
+python3 -m venv ~/.venvs/ai-humanizer && ~/.venvs/ai_humanizer/bin/pip install .
+~/.venvs/ai_humanizer/bin/ai-humanizer humanize draft.txt
 ```
 
 On macOS there is a double-clickable app:
 
 ```sh
-./packaging/macos/install-app.sh     # installs /Applications/Topframe.app
+./packaging/macos/install-app.sh     # installs /Applications/AI Humanizer.app
 ```
 
 ## Use
 
 ```sh
-topframe humanize draft.txt                 # rewrite to stdout
-topframe humanize draft.txt --level light   # lighter touch
-topframe humanize draft.txt --level strong  # more surgery
-topframe humanize draft.txt -o clean.txt    # write to a file
-topframe humanize draft.txt --json          # rewrite + change counts
-cat draft.txt | topframe humanize - -q      # stdin
-topframe bench                              # timing + peak RSS
-topframe serve                              # local web UI
+ai-humanizer humanize draft.txt                 # rewrite to stdout
+ai-humanizer humanize draft.txt --level light   # lighter touch
+ai-humanizer humanize draft.txt --level strong  # more surgery
+ai-humanizer humanize draft.txt -o clean.txt    # write to a file
+ai-humanizer humanize draft.txt --json          # rewrite + change counts
+cat draft.txt | ai-humanizer humanize - -q      # stdin
+ai-humanizer bench                              # timing + peak RSS
+ai-humanizer serve                              # local web UI
 ```
 
 The UI is one flow: paste, pick a strength, hit **Humanize**. You get the clean
@@ -101,7 +101,7 @@ is 7.8 MB, so the tool adds about 3 MB.
 ## Project layout
 
 ```
-topframe/
+ai_humanizer/
   text.py        segmentation, tokenising, contraction matching
   humanize.py    the rewrite pipeline and change counters
   lexicons.py    every word list and rule, in plain data
@@ -110,7 +110,7 @@ topframe/
   cli.py         argparse front end, JSON mode, colours
 tests/           37 unit, server and CLI tests
 docs/            HOW-HUMANS-WRITE.md — the research behind the rules
-packaging/macos/ install-app.sh builds /Applications/Topframe.app
+packaging/macos/ install-app.sh builds /Applications/AI Humanizer.app
 ```
 
 Roughly 2,400 lines including tests, UI and docs.
@@ -121,7 +121,7 @@ Roughly 2,400 lines including tests, UI and docs.
 make test    # python3 -m unittest discover -s tests -v
 make bench   # timing + peak RSS
 make serve   # local UI on 127.0.0.1:8765
-make app     # build and install Topframe.app
+make app     # build and install AI Humanizer.app
 ```
 
 ## Related

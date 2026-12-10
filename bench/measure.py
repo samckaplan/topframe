@@ -19,7 +19,7 @@ SOURCE = os.path.join(ROOT, "tests", "fixtures", "ai_sample.txt")
 DRIVER = """
 import json, resource, sys, time
 sys.path.insert(0, %(root)r)
-from topframe import detect, humanize
+from ai_humanizer import detect, humanize
 text = open(sys.argv[1], encoding="utf-8").read()
 t0 = time.perf_counter()
 report = detect(text)

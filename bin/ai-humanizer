@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run ai-humanizer straight from a checkout, from any working directory,
+# without installing anything.
+#
+#   ./bin/ai-humanizer serve
+#   ./bin/ai-humanizer humanize draft.txt
+set -e
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m ai_humanizer "$@"

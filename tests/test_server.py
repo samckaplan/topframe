@@ -5,7 +5,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from topframe.server import make_server
+from ai_humanizer.server import make_server
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -50,7 +50,7 @@ class ServerTests(unittest.TestCase):
         status, content_type, body = self.get("/")
         self.assertEqual(status, 200)
         self.assertIn("text/html", content_type)
-        self.assertIn(b"topframe", body)
+        self.assertIn(b"ai-humanizer", body)
         self.assertIn(b"app.js", body)
 
     def test_assets_have_correct_types(self):
@@ -66,7 +66,7 @@ class ServerTests(unittest.TestCase):
 
     def test_unknown_path_is_404(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:
-            self.get("/../topframe/cli.py")
+            self.get("/../ai_humanizer/cli.py")
         self.assertEqual(caught.exception.code, 404)
 
     def test_health(self):

@@ -1,4 +1,4 @@
-/* topframe UI — vanilla JS, no build step, no dependencies. */
+/* ai-humanizer UI — vanilla JS, no build step, no dependencies. */
 (() => {
   "use strict";
 
@@ -212,7 +212,7 @@
     const blob = new Blob([state.rewrite + "\n"], { type: "text/plain;charset=utf-8" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "topframe-rewrite.txt";
+    link.download = "ai-humanizer-rewrite.txt";
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -299,7 +299,7 @@
       const data = await response.json();
       els.engine.textContent = "py " + data.python + " \u00b7 " + data.rss_mb + " MB";
       els.engine.parentElement.title =
-        "topframe " + data.version + " \u00b7 running locally on Python " + data.python;
+        "ai-humanizer " + data.version + " \u00b7 running locally on Python " + data.python;
     } catch {
       els.engine.textContent = "offline";
       els.engine.style.color = "var(--red)";

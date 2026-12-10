@@ -1,8 +1,8 @@
 import os
 import unittest
 
-from topframe import humanize
-from topframe import lexicons as lx
+from ai_humanizer import humanize
+from ai_humanizer import lexicons as lx
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
