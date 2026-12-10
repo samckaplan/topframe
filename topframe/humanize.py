@@ -1,0 +1,226 @@
+"""Rule-based rewriting.
+
+No generative model is involved, which is the point: the tool cannot invent
+facts, cannot hallucinate, and costs nothing to run. Every edit below is a
+deterministic text transformation you can read in full.
+"""
+
+import random
+import re
+from collections import Counter
+from typing import Dict, List, Optional, Tuple
+
+from . import lexicons as lx
+from . import text as tx
+
+LEVELS = {"light": 40, "medium": 26, "strong": 18}
+
+_BULLET = re.compile(r"^([ \t]*(?:[-*+\u2022]\s+|\d+[.)]\s+|#{1,6}\s+))(.*)$")
+_SPACE_BEFORE_PUNCT = re.compile(r"[ \t]+([,.;:!?])")
+_DOUBLE_COMMA = re.compile(r",\s*,")
+_EM_DASH = re.compile(r"[ \t]*\u2014[ \t]*")
+_MULTI_SPACE = re.compile(r"[ \t]{2,}")
+
+# Openers that are safe to lowercase when a marker is prefixed to them.
+_LOWERCASE_SAFE = {
+    "the", "this", "it", "in", "these", "there", "as", "for", "by", "a", "an",
+    "their", "they", "its", "most", "many", "such", "at", "on", "from", "to",
+}
+
+
+def _pattern(phrase: str) -> "re.Pattern[str]":
+    head = r"\b" if phrase[:1].isalnum() else ""
+    tail = r"\b" if phrase[-1:].isalnum() else ""
+    return re.compile(head + re.escape(phrase) + tail, re.IGNORECASE)
+
+
+def _case_like(sample: str, replacement: str) -> str:
+    """Copy a leading capital from the matched text onto the replacement."""
+    if not replacement:
+        return replacement
+    if sample[:1].isupper() and replacement[:1].islower():
+        return replacement[0].upper() + replacement[1:]
+    return replacement
+
+
+def _capitalise_first_word(sentence: str) -> str:
+    ws = tx.words(sentence)
+    if not ws:
+        return sentence
+    head = ws[0]
+    if head[:1].islower() and head.islower():
+        return tx.capitalise(sentence)
+    return sentence
+
+
+class Humanizer:
+    def __init__(self, level: str = "medium", seed: int = 7) -> None:
+        if level not in LEVELS:
+            raise ValueError("level must be one of: " + ", ".join(sorted(LEVELS)))
+        self.level = level
+        self.rng = random.Random(seed)
+        self.max_words = LEVELS[level]
+        self.stats: Counter = Counter()
+
+    # -- individual passes -------------------------------------------------
+
+    def _de_cliche(self, text: str) -> str:
+        for phrase, replacement in lx.REPLACEMENTS:
+            if phrase.endswith(","):
+                # Comma-suffixed entries are sentence openers ("Furthermore,").
+                # Rewriting them mid-clause produces things like "point, plus, is",
+                # so only fire at the start of a sentence.
+                regex = re.compile(
+                    r"(^|[.!?][ \t]+|\n)" + re.escape(phrase), re.IGNORECASE
+                )
+
+                def swap(match: "re.Match[str]", repl: str = replacement) -> str:
+                    self.stats["cliches"] += 1
+                    body = match.group(0)[len(match.group(1)):]
+                    return match.group(1) + _case_like(body, repl)
+
+                text = regex.sub(swap, text)
+                continue
+
+            regex = _pattern(phrase)
+
+            def swap(match: "re.Match[str]", repl: str = replacement) -> str:  # noqa: F811
+                self.stats["cliches"] += 1
+                return _case_like(match.group(0), repl)
+
+            text = regex.sub(swap, text)
+        # "not only X but also Y" -> "both X and Y"
+        text, n = re.subn(
+            r"\bnot only\s+(.*?),?\s+but also\s+", r"both \1 and ", text,
+            flags=re.IGNORECASE,
+        )
+        self.stats["cliches"] += n
+        return text
+
+    def _contract(self, text: str) -> str:
+        for src, dst in lx.CONTRACTIONS:
+            regex = re.compile(r"\b" + re.escape(src) + r"\b(?!\s*,)", re.IGNORECASE)
+
+            def swap(match: "re.Match[str]", repl: str = dst) -> str:
+                self.stats["contractions"] += 1
+                return _case_like(match.group(0), repl)
+
+            text = regex.sub(swap, text)
+        return text
+
+    def _fix_dashes(self, text: str) -> str:
+        n = text.count("\u2014")
+        if not n:
+            return text
+        self.stats["em_dashes"] += n
+        text = _EM_DASH.sub(", ", text)
+        return _DOUBLE_COMMA.sub(",", text)
+
+    def _find_cut(self, sentence: str) -> Optional[Tuple[int, str, Optional[str]]]:
+        want = int(len(sentence) * 0.55)
+        best: Optional[Tuple[int, str, Optional[str]]] = None
+        best_distance = 10 ** 9
+        for marker, lead in lx.SPLIT_MARKERS:
+            start = sentence.find(marker)
+            while start != -1:
+                left_words = len(tx.words(sentence[:start]))
+                right_words = len(tx.words(sentence[start + len(marker):]))
+                if left_words >= 5 and right_words >= 4:
+                    distance = abs(start - want)
+                    if distance < best_distance:
+                        best_distance = distance
+                        best = (start, marker, lead)
+                start = sentence.find(marker, start + 1)
+        return best
+
+    def _split_long(self, sentence: str) -> List[str]:
+        parts: List[str] = []
+        rest = sentence.strip()
+        for _ in range(4):
+            if len(tx.words(rest)) <= self.max_words:
+                break
+            cut = self._find_cut(rest)
+            if cut is None:
+                break
+            index, marker, lead = cut
+            left = rest[:index].rstrip()
+            if not left.endswith((".", "!", "?", ":")):
+                left = left + "."
+            parts.append(left)
+            self.stats["splits"] += 1
+            tail = rest[index + len(marker):].lstrip()
+            if lead is None:
+                rest = tx.capitalise(tail)
+            else:
+                rest = lead + tail
+        parts.append(rest.strip())
+        return [p for p in parts if p]
+
+    def _vary_openers(self, sents: List[str]) -> List[str]:
+        if len(sents) < 3:
+            return sents
+        for i in range(1, len(sents)):
+            s = sents[i]
+            head = tx.first_word(s)
+            if head not in _LOWERCASE_SAFE:
+                continue
+            if len(tx.words(s)) > 13 or len(tx.words(s)) < 6:
+                continue
+            if s.startswith(("And ", "But ", "So ", "Yet ")):
+                continue
+            prefixed = self.rng.choice(lx.OPENERS) + s[0].lower() + s[1:]
+            sents[i] = prefixed
+            self.stats["openers"] += 1
+        return sents
+
+    def _process_line(self, line: str) -> str:
+        sents = tx.split_paragraph(line)
+        if not sents:
+            return line
+        if self.level in ("medium", "strong"):
+            grown: List[str] = []
+            for s in sents:
+                grown.extend(self._split_long(s))
+            sents = grown
+        if self.level == "strong":
+            sents = self._vary_openers(sents)
+        sents = [_capitalise_first_word(s) for s in sents]
+        return " ".join(sents)
+
+    def _process_paragraph(self, paragraph: str) -> str:
+        out_lines = []
+        for raw in paragraph.split("\n"):
+            match = _BULLET.match(raw)
+            if match:
+                prefix, body = match.group(1), match.group(2)
+            else:
+                prefix, body = "", raw
+            if not body.strip():
+                out_lines.append(raw)
+                continue
+            body = self._contract(body)
+            body = self._de_cliche(body)
+            body = self._fix_dashes(body)
+            out_lines.append(prefix + self._process_line(body))
+        para = "\n".join(out_lines)
+        return _SPACE_BEFORE_PUNCT.sub(r"\1", para)
+
+    def run(self, text: str) -> str:
+        paras = tx.paragraphs(text)
+        if not paras:
+            return ""
+        out = [self._process_paragraph(p) for p in paras]
+        cleaned = [_MULTI_SPACE.sub(" ", p) for p in out]
+        cleaned = [p.strip() for p in cleaned]
+        return "\n\n".join(p for p in cleaned if p)
+
+
+def humanize(text: str, level: str = "medium", seed: int = 7) -> Dict[str, object]:
+    """Return the rewritten text plus a summary of what changed."""
+    engine = Humanizer(level=level, seed=seed)
+    rewritten = engine.run(text)
+    return {
+        "text": rewritten,
+        "level": level,
+        "changes": dict(engine.stats),
+    }

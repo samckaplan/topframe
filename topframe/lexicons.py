@@ -1,0 +1,278 @@
+"""Word lists and rewrite rules.
+
+These are the only "knowledge" in the tool, and they are plain Python data,
+so nothing is loaded from disk and nothing is downloaded at runtime.
+"""
+
+# --------------------------------------------------------------------------
+# Signals used by the detector
+# --------------------------------------------------------------------------
+
+# Phrases that show up again and again in model output. Counted as a density
+# (hits per 100 words) rather than a boolean, because one "delve" is noise but
+# three in a paragraph is a fingerprint.
+CLICHES = (
+    "delve into", "delving into", "it is important to note", "it's important to note",
+    "in today's fast-paced world", "ever-evolving landscape", "ever-evolving world",
+    "in the ever-evolving", "a testament to", "tapestry of", "unlock the potential",
+    "navigating the complexities", "navigate the complexities", "leverage the power",
+    "seamlessly integrate", "seamlessly integrates", "robust solution", "game-changer",
+    "plays a crucial role", "plays a vital role", "a double-edged sword", "the realm of",
+    "embark on a journey", "shed light on", "it is worth noting", "it's worth noting",
+    "in conclusion", "in summary", "a wide range of", "a myriad of", "various aspects",
+    "cutting-edge", "state-of-the-art", "paradigm shift", "holistic approach",
+    "comprehensive understanding", "foster collaboration", "unlock value",
+    "at the end of the day", "needless to say", "when it comes to", "that being said",
+    "first and foremost", "in the realm of", "pivotal role", "underscores the importance",
+    "transformative potential", "rich tapestry", "seamless experience",
+)
+
+# Sentence-initial connectives that models overuse. Detected only in the first
+# position of a sentence, where they are the strongest tell.
+TRANSITIONS = (
+    "furthermore", "moreover", "additionally", "consequently", "therefore",
+    "however", "nevertheless", "nonetheless", "ultimately", "notably",
+    "importantly", "in conclusion", "in summary", "overall", "similarly",
+    "likewise", "thus", "hence", "accordingly", "in addition", "as such",
+    "indeed", "specifically", "conversely", "subsequently", "meanwhile",
+)
+
+# Openers that make a paragraph feel machine-uniform when repeated.
+COMMON_OPENERS = (
+    "the", "this", "these", "those", "it", "in", "as", "while", "when", "by",
+    "for", "if", "there", "however", "that", "with", "their", "its", "they",
+    "a", "an", "to", "at", "on", "from", "such", "many", "most", "some",
+)
+
+# --------------------------------------------------------------------------
+# Humanizer: cliche -> plainer wording
+# --------------------------------------------------------------------------
+
+# Ordered longest-first at import time so "due to the fact that" wins over
+# "the fact that".
+REPLACEMENTS = (
+    ("due to the fact that", "because"),
+    ("in today's fast-paced world,", ""),
+    ("in today's fast-paced world", ""),
+    ("it is important to note that", "note that"),
+    ("it's important to note that", "note that"),
+    ("it is worth noting that", "worth saying:"),
+    ("it's worth noting that", "worth saying:"),
+    ("in the ever-evolving landscape of", "in"),
+    ("in the ever-evolving world of", "in"),
+    ("in the realm of", "in"),
+    ("navigate the complexities of", "handle"),
+    ("navigating the complexities of", "handling"),
+    ("unlock the potential of", "get more out of"),
+    ("leverage the power of", "use"),
+    ("plays a crucial role in", "matters for"),
+    ("plays a vital role in", "matters for"),
+    ("underscores the importance of", "highlights"),
+    ("plays a crucial role", "matters"),
+    ("a testament to", "a sign of"),
+    ("unlock their full potential", "get the most out of it"),
+    ("unlock full potential", "get the most out of it"),
+    ("navigate these complexities", "deal with these issues"),
+    ("navigating these complexities", "dealing with these issues"),
+    ("ever-evolving", "constantly changing"),
+    ("a double-edged sword", "a trade-off"),
+    ("a wide range of", "many"),
+    ("a myriad of", "a lot of"),
+    ("in conclusion,", "so,"),
+    ("in conclusion", "so"),
+    ("in summary,", "in short,"),
+    ("in summary", "in short"),
+    ("furthermore,", "and"),
+    ("furthermore", "and"),
+    ("moreover,", "plus,"),
+    ("moreover", "plus"),
+    ("additionally,", "also,"),
+    ("additionally", "also"),
+    ("consequently,", "so"),
+    ("consequently", "so"),
+    ("nevertheless,", "even so,"),
+    ("nevertheless", "even so"),
+    ("nonetheless,", "even so,"),
+    ("nonetheless", "even so"),
+    ("therefore,", "so"),
+    ("therefore", "so"),
+    ("however,", "that said,"),
+    ("thus,", "so,"),
+    ("hence,", "so,"),
+    ("ultimately,", ""),
+    ("notably,", ""),
+    ("importantly,", ""),
+    ("overall,", ""),
+    ("similarly,", "likewise,"),
+    ("first and foremost,", "first,"),
+    ("needless to say,", ""),
+    ("that being said,", "still,"),
+    ("at the end of the day,", "in the end,"),
+    ("when it comes to", "with"),
+    ("in order to", "to"),
+    ("with regard to", "about"),
+    ("with respect to", "about"),
+    ("in terms of", "for"),
+    ("at this point in time", "now"),
+    ("the fact that", "that"),
+    ("delve into", "dig into"),
+    ("delving into", "digging into"),
+    ("dive into", "get into"),
+    ("embark on", "start"),
+    ("shed light on", "explain"),
+    ("seamlessly integrates", "fits"),
+    ("seamlessly integrate", "fit"),
+    ("cutting-edge", "new"),
+    ("state-of-the-art", "top-end"),
+    ("paradigm shift", "big change"),
+    ("transformative potential", "upside"),
+    ("transformative", "genuinely useful"),
+    ("unprecedented", "huge"),
+    ("significant improvements", "real gains"),
+    ("significant", "real"),
+    ("operational velocity", "speed"),
+    ("sustainable growth", "steady growth"),
+    ("in an increasingly competitive environment", "in a crowded market"),
+    ("an increasingly competitive environment", "a crowded market"),
+    ("increasingly competitive environment", "crowded market"),
+    ("consistently report", "keep reporting"),
+    ("well positioned to", "set up to"),
+    ("represents", "is"),
+    ("initiatives", "work"),
+    ("effectively", "well"),
+    ("essential for", "key to"),
+    ("driving innovation", "pushing new ideas"),
+    ("higher-value", "more useful"),
+    ("comprehensive understanding", "full picture"),
+    ("content creation", "writing"),
+    ("organizations", "companies"),
+    ("organisation", "company"),
+    ("professionals", "people"),
+    ("individuals", "people"),
+    ("stakeholders", "the people involved"),
+    ("digital transformation", "going digital"),
+        ("facilitate", "help"),
+    ("facilitates", "helps"),
+    ("implement", "set up"),
+    ("implements", "sets up"),
+    ("optimize", "tune"),
+    ("optimise", "tune"),
+    ("streamline", "simplify"),
+    ("streamlines", "simplifies"),
+    ("empower", "let"),
+    ("empowers", "lets"),
+    ("enable", "let"),
+    ("enables", "lets"),
+    ("ensure", "make sure"),
+    ("ensures", "makes sure"),
+    ("prioritize", "focus on"),
+    ("prioritise", "focus on"),
+    ("methodology", "method"),
+    ("ecosystem", "scene"),
+    ("landscape", "scene"),
+    ("framework", "setup"),
+    ("endeavor", "effort"),
+    ("commence", "start"),
+    ("numerous", "many"),
+    ("a host of", "a lot of"),
+    ("in essence", "basically"),
+    ("subsequently", "later"),
+    ("previously", "before"),
+    ("comprehensive", "full"),
+    ("robust solution", "solid fix"),
+    ("robust", "solid"),
+    ("holistic approach", "practical approach"),
+    ("holistic", "practical"),
+    ("underscores the importance", "highlights"),
+    ("underscore", "show"),
+    ("underscores", "shows"),
+    ("pivotal role", "key part"),
+    ("pivotal", "key"),
+    ("foster collaboration", "get people working together"),
+    ("fostering", "building"),
+    ("fosters", "builds"),
+    ("foster", "build"),
+    ("game-changer", "big deal"),
+    ("revolutionize", "shake up"),
+    ("synergy", "overlap"),
+    ("a proliferation of", "a lot of"),
+    ("in a nutshell,", "simply,"),
+    ("utilize", "use"),
+    ("utilise", "use"),
+    ("leverage", "use"),
+    ("tapestry", "mix"),
+    ("myriad", "many"),
+    ("plethora", "lot"),
+)
+
+# --------------------------------------------------------------------------
+# Humanizer: formal -> contracted
+# --------------------------------------------------------------------------
+
+# Negations first: contracting "is not" -> "isn't" before "it is" -> "it's"
+# keeps the results grammatical.
+CONTRACTIONS = (
+    ("do not", "don't"),
+    ("does not", "doesn't"),
+    ("did not", "didn't"),
+    ("is not", "isn't"),
+    ("are not", "aren't"),
+    ("was not", "wasn't"),
+    ("were not", "weren't"),
+    ("cannot", "can't"),
+    ("can not", "can't"),
+    ("could not", "couldn't"),
+    ("should not", "shouldn't"),
+    ("would not", "wouldn't"),
+    ("will not", "won't"),
+    ("have not", "haven't"),
+    ("has not", "hasn't"),
+    ("had not", "hadn't"),
+    ("must not", "mustn't"),
+    ("it is", "it's"),
+    ("that is", "that's"),
+    ("there is", "there's"),
+    ("here is", "here's"),
+    ("what is", "what's"),
+    ("who is", "who's"),
+    ("you are", "you're"),
+    ("we are", "we're"),
+    ("they are", "they're"),
+    ("i am", "I'm"),
+    ("you will", "you'll"),
+    ("we will", "we'll"),
+    ("they will", "they'll"),
+    ("i will", "I'll"),
+    ("you have", "you've"),
+    ("we have", "we've"),
+    ("they have", "they've"),
+    ("i have", "I've"),
+    ("let us", "let's"),
+)
+
+# Short discourse markers injected to break up uniform sentence starts.
+# Deliberately NOT in TRANSITIONS so they do not count against the rewrite.
+# None of these are in COMMON_OPENERS or TRANSITIONS, so adding one cannot
+# make the text look *more* machine-written to the detector.
+OPENERS = (
+    "Honestly, ", "Still, ", "That said, ", "Practically, ",
+    "Mostly, ", "Even so, ", "Anyway, ",
+)
+
+# (marker, sentence lead after the split). The lead is what lets a comma
+# clause become a real sentence: "the tool, making it fast" ->
+# "the tool. That makes it fast." None means "capitalise what follows".
+SPLIT_MARKERS = (
+    (", and ", "And "),
+    (", but ", "But "),
+    (", so ", "So "),
+    (", yet ", "Yet "),
+    (", making ", "That makes "),
+    (", allowing ", "That allows "),
+    (", ensuring ", "That ensures "),
+    (", enabling ", "That enables "),
+    (", giving ", "That gives "),
+    (", creating ", "That creates "),
+    (", resulting in ", "That results in "),
+    ("; ", None),
+)
