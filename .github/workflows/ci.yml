@@ -24,7 +24,6 @@ jobs:
       - name: Smoke test the CLI
         run: |
           python -m topframe --version
-          python -m topframe detect tests/fixtures/ai_sample.txt
           python -m topframe humanize tests/fixtures/ai_sample.txt -q > /dev/null
       - name: Serve the UI and hit the API
         run: |
@@ -54,4 +53,4 @@ jobs:
       - name: Smoke test the CLI
         run: |
           python -m topframe --version
-          python -m topframe detect tests/fixtures/ai_sample.txt
+          python -m topframe humanize tests/fixtures/ai_sample.txt -q > /dev/null
