@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         # ubuntu-latest is 26.04, which has no 3.9 build in setup-python yet.
-        os: [ubuntu-22.04, macos-14]
+        os: [ubuntu-22.04]
         python: ["3.9", "3.12", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -32,8 +32,26 @@ jobs:
           sleep 2
           curl -fsS http://127.0.0.1:8799/api/health
           curl -fsS http://127.0.0.1:8799/ | grep -q topframe
+          curl -fsS http://127.0.0.1:8799/app.js > /dev/null
           kill %1
       - name: Install and run the console script
         run: |
           pip install .
           topframe --version
+
+  # macOS runners are only free on public repositories. The project is
+  # developed on a Mac, so this job turns itself on once the repo is public.
+  macos:
+    if: github.event.repository.private == false
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Smoke test the CLI
+        run: |
+          python -m topframe --version
+          python -m topframe detect tests/fixtures/ai_sample.txt
