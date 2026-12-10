@@ -127,6 +127,7 @@ body {
 /* ---------- layout ---------- */
 
 .workspace {
+  min-width: 0;
   position: relative;
   z-index: 1;
   display: grid;
@@ -137,6 +138,7 @@ body {
 }
 
 .panel {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -522,6 +524,7 @@ kbd {
 .signals { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 
 .signal {
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 74px 92px 34px;
   align-items: center;
@@ -533,7 +536,14 @@ kbd {
 
 .signal:hover { background: rgba(255, 255, 255, .025); }
 
-.s-label { font-size: 12.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-label {
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .s-bar { position: relative; height: 5px; border-radius: 999px; background: #1b212c; overflow: hidden; }
 
@@ -704,7 +714,11 @@ kbd {
 /* ---------- responsive ---------- */
 
 @media (max-width: 940px) {
-  body { overflow: auto; }
+  html, body { overflow-x: hidden; }
+  body { overflow-y: auto; }
+  .workspace > * { min-width: 0; }
+  .results-body { overflow-x: hidden; }
+  .row { min-width: 0; }
   .workspace { grid-template-columns: minmax(0, 1fr); height: auto; padding: 14px; }
   .editor { min-height: 62vh; }
   .results { min-height: 420px; }
@@ -714,6 +728,8 @@ kbd {
 }
 
 @media (max-width: 560px) {
+  .topbar { gap: 8px; }
+  .brand-text { min-width: 0; }
   .score-card { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
   .stats { width: 100%; }
   .scale { width: 100%; }
