@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>topframe — AI text detector and humanizer</title>
-<meta name="description" content="A tiny, explainable AI-text detector and rule-based humanizer. Runs locally, no model download.">
+<title>topframe — rule-based humanizer</title>
+<meta name="description" content="Deterministic rewriting for machine-shaped prose. No model, no network.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -21,7 +21,7 @@
     </svg>
     <span class="brand-text">
       <strong>topframe</strong>
-      <span>detector + humanizer</span>
+      <span>rule-based humanizer</span>
     </span>
   </a>
   <nav class="top-actions">
@@ -42,7 +42,7 @@
     </div>
 
     <div class="editor-body">
-      <textarea id="input" spellcheck="false" autocomplete="off" placeholder="Paste an essay, a draft, a post, a chapter — then hit Analyze."></textarea>
+      <textarea id="input" spellcheck="false" autocomplete="off" placeholder="Paste a draft — then hit Humanize."></textarea>
     </div>
 
     <div class="panel-bottom">
@@ -58,22 +58,19 @@
       <div class="row">
         <button class="btn ghost" id="btn-sample" type="button">Sample</button>
         <button class="btn ghost" id="btn-clear" type="button">Clear</button>
-        <button class="btn secondary" id="btn-humanize" type="button">
-          <span class="label">Humanize</span>
-        </button>
-        <button class="btn primary" id="btn-analyze" type="button">
-          <span class="label">Analyze</span><kbd id="kbd-hint">⌘↵</kbd>
+        <button class="btn primary" id="btn-humanize" type="button">
+          <span class="label">Humanize</span><kbd id="kbd-hint">⌘↵</kbd>
         </button>
       </div>
 
-      <p class="privacy"><i class="dot" aria-hidden="true"></i> Runs on this machine. Nothing is uploaded, no API key, no model.</p>
+      <p class="privacy"><i class="dot" aria-hidden="true"></i> Runs on this machine. Nothing is uploaded, no model, no API key.</p>
     </div>
   </section>
 
   <section class="panel results" aria-labelledby="results-title">
     <div class="panel-top">
-      <h2 id="results-title">Results</h2>
-      <span class="mode-chip" id="mode-chip" hidden></span>
+      <h2 id="results-title">Rewrite</h2>
+      <span class="mode-chip" id="mode-chip" hidden>rewrite</span>
     </div>
 
     <div class="results-body" id="results-body">
@@ -81,67 +78,22 @@
         <svg class="empty-art" viewBox="0 0 120 120" aria-hidden="true">
           <circle cx="60" cy="60" r="46" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="8"/>
           <circle cx="60" cy="60" r="46" fill="none" stroke="currentColor" stroke-opacity=".9" stroke-width="8"
-                  stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="170" transform="rotate(-90 60 60)"/>
-          <path d="M60 40 v40 M40 60 h40" stroke="currentColor" stroke-opacity=".18" stroke-width="2" stroke-linecap="round"/>
+                  stroke-linecap="round" stroke-dasharray="289" stroke-dashoffset="145" transform="rotate(-90 60 60)"/>
+          <path d="M42 60 h36 M60 42 v36" stroke="currentColor" stroke-opacity=".15" stroke-width="2" stroke-linecap="round"/>
         </svg>
-        <p class="empty-title">Nothing scored yet</p>
-        <p class="empty-text">Paste something on the left and hit <kbd>⌘↵</kbd> or <kbd>ctrl↵</kbd>. You get a score, the signals behind it, and the sentences doing the most damage.</p>
+        <p class="empty-title">Nothing rewritten yet</p>
+        <p class="empty-text">Paste something on the left and hit <kbd>⌘↵</kbd> or <kbd>ctrl↵</kbd>. You get a cleaner draft, a word-level diff, and a count of what each pass changed.</p>
         <ul class="empty-list">
-          <li>A style hint, not an authorship verdict</li>
-          <li>Every signal and weight is visible</li>
-          <li>Offline, deterministic, ~11 MB</li>
+          <li>Deterministic — same input, same output</li>
+          <li>No generation, so it cannot invent facts</li>
+          <li>Offline, ~11 MB, no model</li>
         </ul>
       </div>
 
       <div id="view" hidden>
-        <div class="score-card" id="score-card">
-          <div class="ring-wrap">
-            <svg class="ring" viewBox="0 0 160 160" aria-hidden="true">
-              <circle class="ring-track" cx="80" cy="80" r="66"/>
-              <circle class="ring-fill" id="ring" cx="80" cy="80" r="66"/>
-            </svg>
-            <div class="ring-label">
-              <span class="score" id="score">0</span>
-              <span class="outof">/100</span>
-            </div>
-          </div>
-
-          <div class="score-meta">
-            <div class="verdict-row">
-              <span class="verdict" id="verdict">—</span>
-              <span class="delta" id="delta" hidden></span>
-            </div>
-            <dl class="stats">
-              <div><dt>confidence</dt><dd id="confidence">—</dd></div>
-              <div><dt>words</dt><dd id="words">—</dd></div>
-              <div><dt>sentences</dt><dd id="sentences">—</dd></div>
-            </dl>
-            <div class="scale">
-              <div class="scale-track"><i class="scale-marker" id="scale-marker"></i></div>
-              <div class="scale-labels"><span>human</span><span>mixed</span><span>model</span></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="block" id="signals-block">
+        <div class="block" id="rewrite-block">
           <div class="block-head">
-            <h3>Signals</h3>
-            <span class="hint">weighted · strongest first</span>
-          </div>
-          <ol class="signals" id="signals"></ol>
-        </div>
-
-        <div class="block" id="suspects-block">
-          <div class="block-head">
-            <h3>Suspect sentences</h3>
-            <span class="hint">click to locate</span>
-          </div>
-          <ul class="suspects" id="suspects"></ul>
-        </div>
-
-        <div class="block" id="rewrite-block" hidden>
-          <div class="block-head">
-            <h3>Rewrite</h3>
+            <h3>Result</h3>
             <div class="tabs" id="rewrite-tabs" role="tablist">
               <button type="button" class="tab is-active" data-tab="clean" role="tab" aria-selected="true">Clean</button>
               <button type="button" class="tab" data-tab="diff" role="tab" aria-selected="false">Diff</button>

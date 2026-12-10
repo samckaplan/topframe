@@ -37,8 +37,7 @@ class ServerTests(unittest.TestCase):
 
     def post(self, path, payload):
         request = urllib.request.Request(
-            self.url(path),
-            data=json.dumps(payload).encode("utf-8"),
+            self.url(path), data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
         try:
@@ -46,8 +45,6 @@ class ServerTests(unittest.TestCase):
                 return response.status, json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read().decode("utf-8"))
-
-    # -- static ------------------------------------------------------------
 
     def test_index_is_served(self):
         status, content_type, body = self.get("/")
@@ -72,8 +69,6 @@ class ServerTests(unittest.TestCase):
             self.get("/../topframe/cli.py")
         self.assertEqual(caught.exception.code, 404)
 
-    # -- api ---------------------------------------------------------------
-
     def test_health(self):
         status, content_type, body = self.get("/api/health")
         self.assertEqual(status, 200)
@@ -83,21 +78,14 @@ class ServerTests(unittest.TestCase):
         self.assertIn("rss_mb", payload)
         self.assertEqual(sorted(payload["levels"]), ["light", "medium", "strong"])
 
-    def test_detect_returns_a_report(self):
-        status, payload = self.post("/api/detect", {"text": fixture("ai_sample.txt")})
-        self.assertEqual(status, 200)
-        self.assertGreater(payload["score"], 60)
-        self.assertTrue(payload["signals"])
-        self.assertTrue(payload["suspects"])
-
-    def test_humanize_returns_before_and_after(self):
+    def test_humanize_returns_text_and_changes(self):
         status, payload = self.post(
             "/api/humanize", {"text": fixture("ai_sample.txt"), "level": "strong"}
         )
         self.assertEqual(status, 200)
-        self.assertGreater(payload["before"], payload["after"])
         self.assertIn("text", payload)
-        self.assertIn("report", payload)
+        self.assertIn("changes", payload)
+        self.assertNotIn("before", payload)
         self.assertNotIn("furthermore", payload["text"].lower())
 
     def test_humanize_rejects_a_bad_level(self):
@@ -106,18 +94,17 @@ class ServerTests(unittest.TestCase):
         self.assertIn("level", payload["error"])
 
     def test_empty_text_is_rejected(self):
-        status, payload = self.post("/api/detect", {"text": "   "})
+        status, payload = self.post("/api/humanize", {"text": "   "})
         self.assertEqual(status, 400)
         self.assertIn("paste", payload["error"])
 
     def test_non_string_text_is_rejected(self):
-        status, payload = self.post("/api/detect", {"text": 42})
+        status, _ = self.post("/api/humanize", {"text": 42})
         self.assertEqual(status, 400)
 
     def test_malformed_json_is_rejected(self):
         request = urllib.request.Request(
-            self.url("/api/detect"),
-            data=b"{not json",
+            self.url("/api/humanize"), data=b"{not json",
             headers={"Content-Type": "application/json"},
         )
         with self.assertRaises(urllib.error.HTTPError) as caught:
@@ -125,7 +112,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 400)
 
     def test_unknown_endpoint_is_404(self):
-        status, payload = self.post("/api/nope", {})
+        status, _ = self.post("/api/detect", {})
         self.assertEqual(status, 404)
 
 

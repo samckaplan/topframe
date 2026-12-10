@@ -81,10 +81,11 @@ beat GPTZero's paraphraser shield.
 
 ## What this means in practice
 
-- Run `topframe detect` and it will tell you which *measurable* patterns are
-  still machine-like. That is a real, explainable signal.
-- `topframe humanize` will meaningfully reduce those patterns. On the project's
-  own samples, 81–87 drops to 19–34.
+- Run the sibling detector, `topframe-detect`, and it will tell you which
+  *measurable* patterns are still machine-like. That is a real, explainable
+  signal, and it is kept separate so the rewriter is not grading itself.
+- `topframe humanize` will meaningfully reduce those patterns on the page:
+  clichés, inflated vocabulary, uniform rhythm, dash soup.
 - It will **not** reliably flip a specific commercial detector, because that
   detector is a different model trained against this class of rewriting. If
   someone tells you their tool guarantees it, ask them what happens when the

@@ -1,9 +1,8 @@
 """Local web UI for topframe.
 
 Deliberately boring transport: ``http.server`` from the standard library, bound
-to loopback, serving three static files and two JSON endpoints. No Flask, no
-Node, no bundler, no CDN. If the package is installed, the UI is a directory of
-plain files shipped inside it.
+to loopback, serving static files and one JSON endpoint. No Flask, no Node, no
+bundler, no CDN.
 """
 
 import json
@@ -15,7 +14,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional, Tuple
 
 from . import __version__
-from .detect import detect
 from .humanize import LEVELS, humanize
 
 _UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
@@ -35,15 +33,13 @@ def _rss_mb() -> float:
 
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         return peak / (1024 * 1024) if sys.platform == "darwin" else peak / 1024
-    except Exception:  # pragma: no cover - platform without resource
+    except Exception:  # pragma: no cover
         return 0.0
 
 
 class _Handler(BaseHTTPRequestHandler):
     server_version = "topframe/" + __version__
     protocol_version = "HTTP/1.1"
-
-    # -- plumbing ---------------------------------------------------------
 
     def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A003
         if getattr(self.server, "verbose", False):
@@ -60,8 +56,8 @@ class _Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _json(self, status: int, payload: Dict[str, Any]) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self._send(status, body, "application/json; charset=utf-8")
+        self._send(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                   "application/json; charset=utf-8")
 
     def _error(self, status: int, message: str) -> None:
         self._json(status, {"error": message})
@@ -86,17 +82,6 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         return payload
 
-    @staticmethod
-    def _text(payload: Dict[str, Any]) -> Optional[str]:
-        text = payload.get("text")
-        if text is None:
-            return ""
-        if not isinstance(text, str):
-            return None
-        return text
-
-    # -- routes -----------------------------------------------------------
-
     def do_HEAD(self) -> None:  # noqa: N802
         self.do_GET()
 
@@ -116,10 +101,8 @@ class _Handler(BaseHTTPRequestHandler):
         if name not in _STATIC:
             self._error(404, "not found")
             return
-
-        full = os.path.join(_UI_DIR, name)
         try:
-            with open(full, "rb") as handle:
+            with open(os.path.join(_UI_DIR, name), "rb") as handle:
                 body = handle.read()
         except OSError:
             self._error(500, "UI asset missing from the install: " + name)
@@ -127,9 +110,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(200, body, _STATIC[name])
 
     def do_POST(self) -> None:  # noqa: N802
-        path = self.path.split("?", 1)[0]
-
-        if path not in ("/api/detect", "/api/humanize"):
+        if self.path.split("?", 1)[0] != "/api/humanize":
             self._error(404, "not found")
             return
 
@@ -137,40 +118,26 @@ class _Handler(BaseHTTPRequestHandler):
         if payload is None:
             return
 
-        text = self._text(payload)
-        if text is None:
+        text = payload.get("text", "")
+        if not isinstance(text, str):
             self._error(400, "'text' must be a string")
             return
         if not text.strip():
             self._error(400, "paste some text first")
             return
 
+        level = payload.get("level", "medium")
+        if level not in LEVELS:
+            self._error(400, "level must be one of: " + ", ".join(sorted(LEVELS)))
+            return
+        seed = payload.get("seed", 7)
+        if not isinstance(seed, int) or isinstance(seed, bool):
+            self._error(400, "seed must be an integer")
+            return
+
         try:
-            if path == "/api/detect":
-                self._json(200, detect(text))
-                return
-
-            level = payload.get("level", "medium")
-            if level not in LEVELS:
-                self._error(400, "level must be one of: " + ", ".join(sorted(LEVELS)))
-                return
-            seed = payload.get("seed", 7)
-            if not isinstance(seed, int) or isinstance(seed, bool):
-                self._error(400, "seed must be an integer")
-                return
-
-            before = detect(text)["score"]
-            result = humanize(text, level=level, seed=seed)
-            after_report = detect(str(result["text"]))
-            self._json(200, {
-                "text": result["text"],
-                "changes": result["changes"],
-                "level": level,
-                "before": before,
-                "after": after_report["score"],
-                "report": after_report,
-            })
-        except Exception as exc:  # pragma: no cover - defensive
+            self._json(200, humanize(text, level=level, seed=seed))
+        except Exception as exc:  # pragma: no cover
             self._error(500, "internal error: %s" % exc)
 
 
@@ -187,21 +154,19 @@ def make_server(host: str = "127.0.0.1", port: int = 8765, verbose: bool = False
     return Server((host, port), verbose=verbose)
 
 
-def serve(
-    host: str = "127.0.0.1",
-    port: int = 8765,
-    open_browser: bool = True,
-    verbose: bool = False,
-) -> int:
+def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True,
+          verbose: bool = False) -> int:
     try:
         server = make_server(host, port, verbose=verbose)
     except OSError as exc:
         print(
             "topframe: cannot listen on %s:%d (%s).\n"
-            "          try another port: topframe serve --port 0" % (host, port, exc.strerror or exc),
+            "          try another port: topframe serve --port 0"
+            % (host, port, exc.strerror or exc),
             file=sys.stderr,
         )
         return 2
+
     bound_host, bound_port = server.server_address[:2]
     url = "http://%s:%d/" % (bound_host, bound_port)
     print("topframe ui  " + url)

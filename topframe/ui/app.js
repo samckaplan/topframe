@@ -9,7 +9,6 @@
     input: $("#input"),
     wordCount: $("#word-count"),
     level: $("#level"),
-    analyze: $("#btn-analyze"),
     humanize: $("#btn-humanize"),
     sample: $("#btn-sample"),
     clear: $("#btn-clear"),
@@ -17,30 +16,18 @@
     engine: $("#engine-text"),
     empty: $("#empty-state"),
     view: $("#view"),
-    card: $("#score-card"),
-    ring: $("#ring"),
-    score: $("#score"),
-    verdict: $("#verdict"),
-    delta: $("#delta"),
-    confidence: $("#confidence"),
-    words: $("#words"),
-    sentences: $("#sentences"),
-    marker: $("#scale-marker"),
-    signals: $("#signals"),
-    suspects: $("#suspects"),
-    rewriteBlock: $("#rewrite-block"),
-    rewriteClean: $("#rewrite-clean"),
-    rewriteDiff: $("#rewrite-diff"),
-    changeChips: $("#change-chips"),
     modeChip: $("#mode-chip"),
     tabs: $("#rewrite-tabs"),
+    clean: $("#rewrite-clean"),
+    diff: $("#rewrite-diff"),
+    changeChips: $("#change-chips"),
     copy: $("#btn-copy"),
     download: $("#btn-download"),
     use: $("#btn-use"),
     toast: $("#toast"),
   };
 
-  const state = { level: "medium", mode: "detect", rewrite: "", busy: false, baseline: null };
+  const state = { level: "medium", rewrite: "", busy: false };
 
   const SAMPLE = [
     [
@@ -55,12 +42,6 @@
       "improvements in operational velocity. Consequently, the ability to leverage AI for routine tasks allows",
       "professionals to focus on higher-value strategic initiatives. Notably, this paradigm shift underscores",
       "the importance of developing a holistic approach to digital transformation.",
-    ].join(" "),
-    [
-      "In conclusion, the adoption of cutting-edge AI platforms represents a testament to the ever-evolving",
-      "landscape of modern work. Ultimately, organizations that navigate these complexities effectively will",
-      "be well positioned to unlock their full potential and achieve sustainable growth in an increasingly",
-      "competitive environment.",
     ].join(" "),
   ].join("\n\n");
 
@@ -77,24 +58,10 @@
     paragraph_breaks: "paragraph breaks",
   };
 
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || "");
 
-  // ---------------------------------------------------------------- utils
-
   const fmtInt = (n) => Number(n).toLocaleString("en-US");
-  const escapeHtml = (s) =>
-    String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-
-  function tone(score) {
-    if (score < 40) return "--green";
-    if (score < 60) return "--amber";
-    return "--red";
-  }
-
-  function cssVar(name) {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  }
 
   let toastTimer = null;
   function toast(message) {
@@ -115,178 +82,25 @@
       body: JSON.stringify(body),
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || response.statusText || "request failed");
+    if (!response.ok) throw new Error(payload.error || response.statusText);
     return payload;
   }
 
-  function setBusy(button, busy) {
-    button.classList.toggle("is-busy", busy);
-    button.setAttribute("aria-busy", String(busy));
-  }
-
-  function lock(on) {
-    state.busy = on;
-    els.analyze.disabled = on;
-    els.humanize.disabled = on;
-  }
-
   function countWords() {
-    const n = (els.input.value.match(/\S+/g) || []).length;
-    els.wordCount.textContent = fmtInt(n);
-  }
-
-  function animateNumber(to) {
-    if (reducedMotion) { els.score.textContent = to.toFixed(1); return; }
-    const start = performance.now();
-    const duration = 720;
-    const step = (now) => {
-      const p = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - p, 3);
-      els.score.textContent = p >= 1 ? to.toFixed(1) : (to * eased).toFixed(1);
-      if (p < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }
-
-  function fmtValue(value) {
-    const abs = Math.abs(value);
-    if (abs >= 1000) return fmtInt(value);
-    if (abs >= 10) return value.toFixed(1);
-    return value.toFixed(2);
-  }
-
-  // -------------------------------------------------------------- render
-
-  function renderReport(report, meta = {}) {
-    els.empty.hidden = true;
-    els.view.hidden = false;
-
-    const score = report.score || 0;
-    const color = cssVar(tone(score));
-    els.card.style.setProperty("--score-color", color);
-    els.card.hidden = false;
-
-    els.verdict.textContent = report.verdict;
-    els.verdict.style.color = color;
-    els.confidence.textContent = (report.confidence * 100).toFixed(0) + "%";
-    els.words.textContent = fmtInt(report.words);
-    els.sentences.textContent = fmtInt(report.sentences);
-
-    els.delta.hidden = meta.before == null;
-    if (meta.before != null) {
-      const diff = meta.before - score;
-      els.delta.textContent = (diff >= 0 ? "\u2193 " : "\u2191 ") + Math.abs(diff).toFixed(1) + " from " + meta.before.toFixed(1);
-      els.delta.style.color = diff >= 0 ? cssVar("--green") : cssVar("--red");
-    }
-
-    const circumference = 2 * Math.PI * 66;
-    els.ring.style.strokeDasharray = String(circumference);
-    els.ring.style.strokeDashoffset = String(circumference * (1 - score / 100));
-    animateNumber(score);
-
-    els.marker.style.left = Math.max(0, Math.min(100, score)) + "%";
-
-    renderSignals(report.signals || []);
-    renderSuspects(report.suspects || []);
-
-    els.modeChip.hidden = false;
-    els.modeChip.textContent = meta.mode === "humanize" ? "after · " + state.level : "detect";
-    $(".results-body").scrollTop = 0;
-  }
-
-  function renderSignals(signals) {
-    els.signals.innerHTML = "";
-    for (const signal of signals) {
-      const dir = signal.ai_ness >= 0.6 ? "ai" : signal.ai_ness <= 0.4 ? "human" : "mixed";
-      const li = document.createElement("li");
-      li.className = "signal";
-      li.dataset.dir = dir;
-      li.title = signal.ai_ness.toFixed(2) + " toward the model end of the scale";
-
-      const label = document.createElement("span");
-      label.className = "s-label";
-      label.textContent = signal.label;
-
-      const bar = document.createElement("span");
-      bar.className = "s-bar";
-      const fill = document.createElement("i");
-      bar.appendChild(fill);
-
-      const value = document.createElement("span");
-      value.className = "s-value";
-      value.textContent = fmtValue(signal.value);
-      const unit = document.createElement("em");
-      unit.textContent = signal.unit;
-      value.appendChild(unit);
-
-      const weight = document.createElement("span");
-      weight.className = "s-weight";
-      weight.textContent = Math.round(signal.weight * 100) + "%";
-
-      li.append(label, bar, value, weight);
-      els.signals.appendChild(li);
-
-      if (reducedMotion) fill.style.width = signal.ai_ness * 100 + "%";
-      else requestAnimationFrame(() => { fill.style.width = signal.ai_ness * 100 + "%"; });
-    }
-  }
-
-  function renderSuspects(suspects) {
-    els.suspects.innerHTML = "";
-    for (const suspect of suspects) {
-      const li = document.createElement("li");
-      li.className = "suspect";
-      li.tabIndex = 0;
-      li.setAttribute("role", "button");
-      li.setAttribute("aria-label", "Locate this sentence in the editor");
-
-      const quote = document.createElement("blockquote");
-      quote.textContent = "\u201c" + suspect.text + "\u201d";
-
-      const chips = document.createElement("div");
-      chips.className = "chips";
-      for (const reason of suspect.reasons) {
-        const chip = document.createElement("span");
-        chip.className = "chip warn";
-        chip.textContent = reason;
-        chips.appendChild(chip);
-      }
-
-      li.append(quote, chips);
-      const go = () => locate(suspect.text);
-      li.addEventListener("click", go);
-      li.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); }
-      });
-      els.suspects.appendChild(li);
-    }
-  }
-
-  function locate(text) {
-    const haystack = els.input.value;
-    const index = haystack.indexOf(text);
-    if (index < 0) { toast("That sentence is not in the editor any more."); return; }
-    els.input.focus();
-    els.input.setSelectionRange(index, index + text.length);
-    const ratio = index / Math.max(1, haystack.length);
-    els.input.scrollTop = Math.max(0, ratio * els.input.scrollHeight - els.input.clientHeight / 3);
-    toast("Located in your text");
+    els.wordCount.textContent = fmtInt((els.input.value.match(/\S+/g) || []).length);
   }
 
   function renderRewrite(data) {
-    els.rewriteBlock.hidden = false;
-    // When you asked for a rewrite, the rewrite is the answer: put it directly
-    // under the score instead of below the diagnostics.
-    const signalsBlock = $("#signals-block");
-    if (signalsBlock && els.rewriteBlock.nextElementSibling !== signalsBlock) {
-      els.view.insertBefore(els.rewriteBlock, signalsBlock);
-    }
-    els.rewriteClean.textContent = data.text;
+    els.empty.hidden = true;
+    els.view.hidden = false;
+    els.modeChip.hidden = false;
+    els.modeChip.textContent = "rewrite \u00b7 " + data.level;
+    els.clean.textContent = data.text;
 
     const ops = wordDiff(els.input.value, data.text);
-    els.rewriteDiff.innerHTML = "";
+    els.diff.innerHTML = "";
     if (!ops) {
-      els.rewriteDiff.textContent = "Text too long for an inline diff. Switch to Clean to read the rewrite.";
+      els.diff.textContent = "Text too long for an inline diff. Switch to Clean to read the rewrite.";
     } else {
       const frag = document.createDocumentFragment();
       for (const [type, token] of ops) {
@@ -302,7 +116,7 @@
         }
         if (word && space) frag.appendChild(document.createTextNode(space));
       }
-      els.rewriteDiff.appendChild(frag);
+      els.diff.appendChild(frag);
     }
 
     els.changeChips.innerHTML = "";
@@ -322,9 +136,30 @@
       chip.textContent = "no rules fired on this text";
       els.changeChips.appendChild(chip);
     }
+
+    $(".results-body").scrollTop = 0;
   }
 
-  // ---------------------------------------------------------------- diff
+  async function humanize() {
+    const text = els.input.value;
+    if (!text.trim()) { toast("Paste some text first."); return; }
+    if (state.busy) return;
+    state.busy = true;
+    els.humanize.classList.add("is-busy");
+    els.humanize.disabled = true;
+    try {
+      const data = await api("/api/humanize", { text, level: state.level });
+      state.rewrite = data.text;
+      renderRewrite(data);
+      toast("Rewritten. Review it before you use it.");
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      state.busy = false;
+      els.humanize.classList.remove("is-busy");
+      els.humanize.disabled = false;
+    }
+  }
 
   function tokenize(text) {
     // Each token carries its trailing whitespace so the diff keeps its layout.
@@ -360,48 +195,6 @@
     while (i < n) ops.push(["del", A[i++]]);
     while (j < m) ops.push(["add", B[j++]]);
     return ops;
-  }
-
-  // ------------------------------------------------------------- actions
-
-  async function analyze() {
-    const text = els.input.value;
-    if (!text.trim()) { toast("Paste some text first."); return; }
-    if (state.busy) return;
-    lock(true);
-    setBusy(els.analyze, true);
-    try {
-      const report = await api("/api/detect", { text });
-      state.mode = "detect";
-      els.rewriteBlock.hidden = true;
-      renderReport(report, { mode: "detect" });
-    } catch (error) {
-      toast(error.message);
-    } finally {
-      setBusy(els.analyze, false);
-      lock(false);
-    }
-  }
-
-  async function humanize() {
-    const text = els.input.value;
-    if (!text.trim()) { toast("Paste some text first."); return; }
-    if (state.busy) return;
-    lock(true);
-    setBusy(els.humanize, true);
-    try {
-      const data = await api("/api/humanize", { text, level: state.level });
-      state.mode = "humanize";
-      state.rewrite = data.text;
-      renderReport(data.report, { mode: "humanize", before: data.before });
-      renderRewrite(data);
-      toast("Rewritten. Review it before you use it.");
-    } catch (error) {
-      toast(error.message);
-    } finally {
-      setBusy(els.humanize, false);
-      lock(false);
-    }
   }
 
   async function copy() {
@@ -444,17 +237,14 @@
       tab.setAttribute("aria-selected", String(active));
     });
     const showDiff = name === "diff";
-    els.rewriteClean.hidden = showDiff;
-    els.rewriteDiff.hidden = !showDiff;
+    els.clean.hidden = showDiff;
+    els.diff.hidden = !showDiff;
   }
-
-  // --------------------------------------------------------------- setup
 
   function wire() {
     els.input.addEventListener("input", countWords);
-
-    els.analyze.addEventListener("click", analyze);
     els.humanize.addEventListener("click", humanize);
+
     els.sample.addEventListener("click", () => {
       els.input.value = SAMPLE;
       countWords();
@@ -462,6 +252,7 @@
       els.input.setSelectionRange(0, 0);
       els.input.scrollTop = 0;
     });
+
     els.clear.addEventListener("click", () => {
       els.input.value = "";
       countWords();
@@ -470,7 +261,6 @@
       state.rewrite = "";
       els.view.hidden = true;
       els.empty.hidden = false;
-      els.rewriteBlock.hidden = true;
     });
 
     els.level.addEventListener("click", (event) => {
@@ -494,11 +284,10 @@
     onScroll();
 
     document.addEventListener("keydown", (event) => {
-      const mod = event.metaKey || event.ctrlKey;
-      if (!mod || event.key !== "Enter") return;
-      event.preventDefault();
-      if (event.shiftKey) humanize();
-      else analyze();
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        event.preventDefault();
+        humanize();
+      }
     });
 
     els.kbd.textContent = isMac ? "\u2318\u21b5" : "ctrl\u21b5";
@@ -509,27 +298,21 @@
       const response = await fetch("/api/health");
       const data = await response.json();
       els.engine.textContent = "py " + data.python + " \u00b7 " + data.rss_mb + " MB";
-      els.engine.parentElement.title = "topframe " + data.version + " \u00b7 running locally on Python " + data.python;
+      els.engine.parentElement.title =
+        "topframe " + data.version + " \u00b7 running locally on Python " + data.python;
     } catch {
       els.engine.textContent = "offline";
       els.engine.style.color = "var(--red)";
     }
   }
 
-  /* ?demo=detect or ?demo=rewrite fills the editor with the sample and runs
-     immediately. Handy for sharing a link or grabbing a screenshot. */
   function demo() {
-    const params = new URLSearchParams(window.location.search);
-    const mode = params.get("demo");
-    if (!mode) return;
+    const params = new URLSearchParams(location.search);
+    if (!params.get("demo")) return;
     els.input.value = SAMPLE;
     countWords();
-    if (mode === "rewrite") {
-      const run = humanize();
-      if (params.get("tab") === "diff") run.then(() => selectTab("diff"));
-    } else {
-      analyze();
-    }
+    const run = humanize();
+    if (params.get("tab") === "diff") run.then(() => selectTab("diff"));
   }
 
   wire();
