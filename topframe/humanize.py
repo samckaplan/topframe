@@ -113,25 +113,58 @@ class Humanizer:
         if not n:
             return text
         self.stats["em_dashes"] += n
-        text = _EM_DASH.sub(", ", text)
+
+        def swap(match: "re.Match[str]") -> str:
+            tail = text[match.end():]
+            first = (tx.words(tail) or [""])[0].lower().split("'")[0]
+            # "location — it's about scope" needs a semicolon, not a comma.
+            return "; " if first in lx.CLAUSE_STARTS else ", "
+
+        text = re.sub(r"[ \t]*\u2014[ \t]*", swap, text)
         return _DOUBLE_COMMA.sub(",", text)
 
     def _find_cut(self, sentence: str) -> Optional[Tuple[int, str, Optional[str]]]:
+        """Pick a split point, preferring one that leaves a short clause.
+
+        Human prose has short sentences. Splitting a 30-word sentence down the
+        middle just gives two 15-word sentences; splitting off a 6-word tail is
+        what actually creates rhythm.
+        """
         want = int(len(sentence) * 0.55)
-        best: Optional[Tuple[int, str, Optional[str]]] = None
-        best_distance = 10 ** 9
+        best_mid: Optional[Tuple[int, str, Optional[str]]] = None
+        best_mid_distance = 10 ** 9
+        best_short: Optional[Tuple[int, str, Optional[str]]] = None
+        shortest = 10 ** 9
+
         for marker, lead in lx.SPLIT_MARKERS:
             start = sentence.find(marker)
             while start != -1:
                 left_words = len(tx.words(sentence[:start]))
                 right_words = len(tx.words(sentence[start + len(marker):]))
+
+                tail = sentence[start + len(marker):].lstrip()
+                first = (tx.words(tail) or [""])[0].lower().split("'")[0]
+                if lead in ("And ", "But ", "So ", "Yet ") and first not in lx.SUBJECT_STARTS:
+                    # ", and being honest" would split into the fragment
+                    # "And being honest", so skip this point.
+                    start = sentence.find(marker, start + 1)
+                    continue
+
                 if left_words >= 5 and right_words >= 4:
                     distance = abs(start - want)
-                    if distance < best_distance:
-                        best_distance = distance
-                        best = (start, marker, lead)
+                    if distance < best_mid_distance:
+                        best_mid_distance = distance
+                        best_mid = (start, marker, lead)
+
+                # A punchy tail: the right side is a few words long.
+                if right_words >= 2 and 6 <= left_words <= 40:
+                    if right_words < shortest:
+                        shortest = right_words
+                        best_short = (start, marker, lead)
+
                 start = sentence.find(marker, start + 1)
-        return best
+
+        return best_short if best_short is not None else best_mid
 
     def _split_long(self, sentence: str) -> List[str]:
         parts: List[str] = []
@@ -155,6 +188,34 @@ class Humanizer:
                 rest = lead + tail
         parts.append(rest.strip())
         return [p for p in parts if p]
+
+    def _merge_short(self, sents: List[str]) -> List[str]:
+        """Fold two very short sentences into one compound sentence.
+
+        "It works. It is fast." reads like a list. "It works, and it is fast."
+        reads like a person. Only fires on short pairs so it cannot produce the
+        endless 40-word sentences that got us into this mess.
+        """
+        out: List[str] = []
+        i = 0
+        while i < len(sents):
+            current = sents[i]
+            follower = sents[i + 1] if i + 1 < len(sents) else None
+            if (
+                follower is not None
+                and current.endswith(".")
+                and len(tx.words(current)) <= 9
+                and len(tx.words(follower)) <= 9
+                and follower.lower().startswith(lx.MERGE_STARTS)
+                and self.rng.random() < 0.7
+            ):
+                out.append(current[:-1] + ", and " + follower[0].lower() + follower[1:])
+                self.stats["merges"] += 1
+                i += 2
+                continue
+            out.append(current)
+            i += 1
+        return out
 
     def _vary_openers(self, sents: List[str]) -> List[str]:
         if len(sents) < 3:
@@ -183,6 +244,7 @@ class Humanizer:
                 grown.extend(self._split_long(s))
             sents = grown
         if self.level == "strong":
+            sents = self._merge_short(sents)
             sents = self._vary_openers(sents)
         sents = [_capitalise_first_word(s) for s in sents]
         return " ".join(sents)

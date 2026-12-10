@@ -1,10 +1,13 @@
-.PHONY: test bench check install clean
+.PHONY: test bench serve check install clean
 
 test:
 	python3 -m unittest discover -s tests -v
 
 bench:
 	python3 -m topframe bench --repeat 6
+
+serve:
+	python3 -m topframe serve --port 8765
 
 install:
 	python3 -m pip install --user .

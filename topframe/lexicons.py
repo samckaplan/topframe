@@ -25,6 +25,8 @@ CLICHES = (
     "at the end of the day", "needless to say", "when it comes to", "that being said",
     "first and foremost", "in the realm of", "pivotal role", "underscores the importance",
     "transformative potential", "rich tapestry", "seamless experience",
+    "it is crucial to", "one of the most important aspects", "the key takeaway",
+    "unlock the full potential", "a deeper understanding of", "in the grand scheme",
 )
 
 # Sentence-initial connectives that models overuse. Detected only in the first
@@ -56,8 +58,8 @@ REPLACEMENTS = (
     ("in today's fast-paced world", ""),
     ("it is important to note that", "note that"),
     ("it's important to note that", "note that"),
-    ("it is worth noting that", "worth saying:"),
-    ("it's worth noting that", "worth saying:"),
+    ("it is worth noting that", "keep in mind that"),
+    ("it's worth noting that", "keep in mind that"),
     ("in the ever-evolving landscape of", "in"),
     ("in the ever-evolving world of", "in"),
     ("in the realm of", "in"),
@@ -110,6 +112,33 @@ REPLACEMENTS = (
     ("at the end of the day,", "in the end,"),
     ("when it comes to", "with"),
     ("in order to", "to"),
+    ("a number of", "several"),
+    ("in the event that", "if"),
+    ("prior to", "before"),
+    ("subsequent to", "after"),
+    ("has the ability to", "can"),
+    ("is able to", "can"),
+    ("are able to", "can"),
+    ("at the present time", "now"),
+    ("a significant amount of", "a lot of"),
+    ("in spite of the fact that", "although"),
+    ("on account of", "because of"),
+    ("as a means of", "to"),
+    ("with the exception of", "except"),
+    ("in the near future", "soon"),
+    ("a majority of", "most"),
+    ("the majority of", "most"),
+    ("in relation to", "about"),
+    ("in the process of", "currently"),
+    ("take into consideration", "consider"),
+    ("make a decision", "decide"),
+    ("provide an overview of", "summarize"),
+    ("due to", "because of"),
+    ("a variety of", "various"),
+    ("in an effort to", "to"),
+    ("for the most part", "mostly"),
+    ("on a regular basis", "regularly"),
+    ("in a timely manner", "on time"),
     ("with regard to", "about"),
     ("with respect to", "about"),
     ("in terms of", "for"),
@@ -248,6 +277,19 @@ CONTRACTIONS = (
     ("they have", "they've"),
     ("i have", "I've"),
     ("let us", "let's"),
+    ("it will", "it'll"),
+    ("that will", "that'll"),
+    ("there will", "there'll"),
+    ("you would", "you'd"),
+    ("we would", "we'd"),
+    ("they would", "they'd"),
+    ("i would", "I'd"),
+    ("could have", "could've"),
+    ("should have", "should've"),
+    ("would have", "would've"),
+    ("might have", "might've"),
+    ("where is", "where's"),
+    ("how is", "how's"),
 )
 
 # Short discourse markers injected to break up uniform sentence starts.
@@ -258,6 +300,26 @@ OPENERS = (
     "Honestly, ", "Still, ", "That said, ", "Practically, ",
     "Mostly, ", "Even so, ", "Anyway, ",
 )
+
+# A second sentence starting with one of these can be folded into the first
+# with ", and", which is how people actually write.
+MERGE_STARTS = ("it ", "they ", "this ", "that ", "these ", "those ",
+                "we ", "you ", "he ", "she ", "there ")
+
+# After ", and" a sentence only stays a sentence if a real subject follows.
+# "and being honest" would become the fragment "And being honest", so those
+# splits are skipped.
+SUBJECT_STARTS = (
+    "it", "they", "we", "you", "he", "she", "i", "this", "that", "these",
+    "those", "there", "the", "a", "an", "our", "their", "his", "her", "its",
+    "my", "your", "most", "many", "some", "both", "all", "each", "every",
+    "few", "several", "no", "one", "two", "three", "any",
+)
+
+# A dash followed by one of these starts a new clause, so a semicolon is the
+# grammatical replacement rather than a comma.
+CLAUSE_STARTS = ("it", "they", "we", "you", "he", "she", "i", "this", "that",
+                 "these", "those", "there")
 
 # (marker, sentence lead after the split). The lead is what lets a comma
 # clause become a real sentence: "the tool, making it fast" ->

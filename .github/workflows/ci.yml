@@ -25,6 +25,13 @@ jobs:
           python -m topframe --version
           python -m topframe detect tests/fixtures/ai_sample.txt
           python -m topframe humanize tests/fixtures/ai_sample.txt -q > /dev/null
+      - name: Serve the UI and hit the API
+        run: |
+          python -m topframe serve --port 8799 --no-open &
+          sleep 2
+          curl -fsS http://127.0.0.1:8799/api/health
+          curl -fsS http://127.0.0.1:8799/ | grep -q topframe
+          kill %1
       - name: Install and run the console script
         run: |
           pip install .

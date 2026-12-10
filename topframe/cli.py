@@ -197,6 +197,17 @@ def cmd_bench(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    from .server import serve
+
+    return serve(
+        host=args.host,
+        port=args.port,
+        open_browser=not args.no_open,
+        verbose=args.verbose,
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=BANNER,
@@ -224,6 +235,17 @@ def build_parser() -> argparse.ArgumentParser:
     b = subs.add_parser("bench", help="show score movement and peak RSS on a sample")
     b.add_argument("--repeat", type=int, default=6, help="scale the built-in sample")
     b.set_defaults(func=cmd_bench)
+
+    s = subs.add_parser(
+        "serve",
+        aliases=["ui"],
+        help="open the local web UI (loopback only, no upload)",
+    )
+    s.add_argument("--host", default="127.0.0.1", help="interface to bind (default: loopback)")
+    s.add_argument("--port", type=int, default=8765, help="port, 0 picks a free one")
+    s.add_argument("--no-open", action="store_true", help="do not launch a browser")
+    s.add_argument("-v", "--verbose", action="store_true", help="log every request")
+    s.set_defaults(func=cmd_serve)
 
     return parser
 

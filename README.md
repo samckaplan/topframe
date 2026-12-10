@@ -2,45 +2,19 @@
 
 **A tiny AI-text detector and rule-based humanizer. No model, no GPU, no network, no 4 GB download.**
 
-Every detector and "humanizer" I looked at ships a fine-tuned transformer: gigabytes of weights, a long model download, and a few gigs of RAM before it reads a single word. `topframe` does the job with a readable, dependency-free Python package. It measures 16 stylometric features, explains its score signal by signal, and rewrites the surface patterns with an explicit rulebook you can read in one sitting.
+Every detector and "humanizer" I looked at ships a fine-tuned transformer: gigabytes of weights, a long model download, and a few gigs of RAM before it reads a single word. `topframe` does the job with a readable, dependency-free Python package: it measures 16 stylometric features, explains its score signal by signal, and rewrites the surface patterns with an explicit rulebook you can read in one sitting.
 
-It runs in **~11 MB of RAM** and finishes a normal article in **under 5 milliseconds**.
+It runs in **~11 MB of RAM** and scores a normal article in **under 5 milliseconds**. There is a local web UI and a CLI, both offline.
 
+![topframe's web UI showing a score of 87.2, the signal breakdown and suspect sentences](assets/ui-detect.png)
+
+## Two ways to run it
+
+```sh
+topframe serve          # opens a local web UI at 127.0.0.1:8765
+topframe detect draft.txt
+topframe humanize draft.txt --level strong
 ```
-$ topframe detect essay.txt
-████████████████████████░░░░   87.2 / 100  likely AI
-155 words · 8 sentences · confidence 0.70
-
-signals
-  sentence-length variance         0.18 cv       ai       16%
-  cliche phrases                   6.45 /100w    ai       15%
-  transition openers               4.52 /100w    ai       10%
-  contractions                     0.65 /100w    ai       10%
-  sentences near mean length       0.50 share    ai        5%
-  mean sentence length            19.38 words    human     8%
-  punctuation variety              2.00 kinds    ai        4%
-  uniform sentence starts          1.00 share    ai        4%
-  ...
-
-suspect sentences
-  1. "Moreover, it is important to note that a comprehensive understanding of these tools is essent..."
-     cliche: it is important to note, comprehensive understanding · formulaic opener: moreover · no contractions
-```
-
-Then:
-
-```
-$ topframe humanize essay.txt --level strong
-Artificial intelligence has become a key force in reshaping how companies approach writing. And the
-integration of these systems into everyday workflows, from drafting emails to summarizing reports, has
-unlocked huge levels of efficiency. Plus, note that a full picture of these tools is key to building
-collaboration and pushing new ideas across teams.
-...
-```
-
-Same document, re-scored: **87.2 → 34.7**.
-
----
 
 ## Install
 
@@ -61,7 +35,25 @@ topframe --version
 
 There are **no dependencies**. `pip install` pulls down one small pure-Python package and nothing else.
 
-## Use
+## The web UI
+
+```sh
+topframe serve            # or: topframe ui
+topframe serve --port 9000 --no-open
+```
+
+It binds to **127.0.0.1 only**, serves four static files from the package, and never makes an outbound request. The page shows the score ring, the full signal table with weights, the sentences doing the most damage (click one to jump to it in the editor), and — after a rewrite — a clean view plus a word-level diff with the score delta.
+
+<table>
+<tr>
+<td width="50%"><img src="assets/ui-rewrite.png" alt="Rewrite view with a score delta of 52.8 points"></td>
+<td width="50%"><img src="assets/ui-diff.png" alt="Word-level diff of the rewrite"></td>
+</tr>
+</table>
+
+Deep links for demos or screenshots: `/?demo=detect`, `/?demo=rewrite`, `/?demo=rewrite&tab=diff`. Keyboard: `⌘↵` / `ctrl↵` to analyze, add `shift` to rewrite.
+
+## CLI
 
 ```sh
 topframe detect draft.txt                 # human-readable report
@@ -84,7 +76,7 @@ topframe detect draft.txt --fail-over 60  # exit 1 if the text reads too machine
 
 ## The numbers
 
-Measured on a 2020 MacBook Air (Python 3.9, one process per row). "Peak RSS" is the whole process, interpreter included. A bare `python3 -c pass` is 7.8 MB, so the tool itself adds about **3 MB**.
+Measured on a 2020 MacBook Air (Python 3.9, one process per row). "Peak RSS" is the whole process, interpreter included. A bare `python3 -c pass` is 7.8 MB, so the CLI adds about **3 MB**.
 
 | Input | Words | `detect` | `humanize` | Peak RSS |
 | --- | ---: | ---: | ---: | ---: |
@@ -92,6 +84,8 @@ Measured on a 2020 MacBook Air (Python 3.9, one process per row). "Peak RSS" is 
 | 9.3 KB essay | 1,240 | 4.3 ms | 20.7 ms | **10.8 MB** |
 | 69.5 KB long read | 9,300 | 26.5 ms | 128 ms | **13.0 MB** |
 | 695 KB book | 93,000 | 263 ms | 1.27 s | **35.8 MB** |
+
+The server process holding the UI open is **~16 MB** idle. Reproduce the table with `python3 bench/measure.py`.
 
 For comparison, a single `transformers` pipeline with a small detector checkpoint is several hundred MB of weights plus a PyTorch runtime; a GGUF model in Ollama is 2–8 GB resident. This is a CLI you can run on a Raspberry Pi, inside a 32 MB container, or over SSH on a machine that is already swapping.
 
@@ -120,23 +114,24 @@ Why these? Model output is *rhythmically flat*: same-length sentences, same open
 
 A fixed pipeline of string passes, applied in order. No generation, so it cannot invent a fact, a name, or a citation.
 
-1. **Contractions.** `it is → it's`, `do not → don't`, and about 30 more.
-2. **Plain words.** 120+ phrase rules: `delve into → dig into`, `leverage → use`, `a myriad of → a lot of`, `underscore → show`, `utilize → use`, `in order to → to`.
-3. **Cliché removal.** `Furthermore, → And`, `In conclusion, → So,`, `It is important to note that → Note that`, `In today's fast-paced world, → (gone)`.
-4. **Dash cleanup.** Em dashes become commas, which also removes a well-known model tell.
-5. **Sentence surgery** (medium/strong). Long compound sentences are split at `, and`, `, so`, `; ` and participial tails (`, making` → `. That makes`), which raises sentence-length variance without breaking grammar.
-6. **Opener variation** (strong). Short sentences get a human discourse marker (`Honestly,`, `That said,`) — only markers that the detector does *not* count as machine transitions, so the rewrite never scores worse.
+1. **Contractions.** `it is → it's`, `do not → don't`, `would have → would've`, and about 50 more.
+2. **Plain words.** ~180 phrase rules: `delve into → dig into`, `leverage → use`, `a myriad of → a lot of`, `prior to → before`, `in order to → to`, `utilize → use`.
+3. **Cliché removal.** `Furthermore, → And`, `In conclusion, → So,`, `It is important to note that → Note that`, `In today's fast-paced world, → (gone)`. Comma-suffixed rules only fire at the start of a sentence, so they cannot mangle a clause.
+4. **Dash cleanup.** Em dashes become commas — or semicolons when the dash introduces a new clause (`location — it's about` → `location; it's about`).
+5. **Sentence surgery** (medium/strong). Long compound sentences are split at `, and`, `, so`, `; ` and participial tails (`, making` → `. That makes`). Split points are chosen to leave a *short* clause where possible, because that is what creates rhythm. Splits that would leave a fragment (`And being honest…`) are skipped.
+6. **Short-sentence joins** (strong). Two five-word sentences starting with a pronoun get folded into one compound sentence, then openers are varied with markers the detector does not count as machine transitions.
 
-Levels: `light` = passes 1–4, `medium` = + splits, `strong` = + openers. Everything is seeded and deterministic: the same input and seed produce byte-identical output. `--json` returns a count of what each pass actually changed.
+Levels: `light` = passes 1–4, `medium` = + splits, `strong` = + joins and openers. Everything is seeded and deterministic: the same input and seed produce byte-identical output. `--json` returns a count of what each pass actually changed, and the UI renders it as chips.
 
-The humanizer is honest about its own effect: it re-scores the result, and the CLI prints `before → after`.
+The humanizer is honest about its own effect: it re-scores the result, and both the CLI and UI show `before → after`. On the sample in the screenshots: **87.2 → 34.4** at medium.
 
 ## Honest limits
 
 This is the part that matters most, so read it twice.
 
-- **A score is a style hint, not an authorship verdict.** Detectors disagree with each other constantly. GPTZero, Turnitin, a language model's own guess and this tool can hand you four different answers on the same paragraph. Any tool claiming 99% accuracy on AI detection is selling something.
-- **"Beats ChatGPT's detector" is not a stable claim, for anyone.** Commercial detectors are retrained against rewriters. Today's trick is tomorrow's training example. `topframe` reduces the surface tells that show up in this kind of analysis; it does **not** guarantee a pass against any specific product, and it never will.
+- **A score is a style hint, not an authorship verdict.** Detectors disagree with each other constantly. This tool, GPTZero, Turnitin, and a language model's own guess can hand you four different answers on the same paragraph. Any tool claiming 99% accuracy on AI detection is selling something.
+- **This is not built to beat a specific detector, and it won't.** Commercial detectors are retrained against rewriters, so a tool tuned to fool one is obsolete by the next release. `topframe` improves the writing itself: fewer tells, more natural rhythm, plainer wording. That travels better than any trick.
+- **No invisible-character games.** Zero-width spaces, homoglyphs and similar steganography are not implemented here and will not be. They are detection evasion rather than writing improvement, they break copy-paste, and they are exactly what the `[hidden]`-style hacks deserve.
 - **Rewrite quality is bounded by the rules.** It preserves meaning, but rule-based edits can produce stiff or slightly odd phrasing. Read the output. The rulebook is small enough to audit; if a rule makes bad text, delete the rule.
 - **Do not use it to misrepresent authorship.** Cleaning up your own draft, tightening your tone, or checking whether your writing *looks* machine-generated are all fine. Submitting work that claims an author it does not have is not, and the tool is not designed to be good at that.
 - Not for: code detection, non-English text (the lexicons are English), or anything where "78% AI" would be treated as evidence.
@@ -150,23 +145,27 @@ topframe/
   detect.py      anchors, weights, logistic, per-sentence explanations
   humanize.py    the rewrite pipeline and change counters
   lexicons.py    every word list and rule, in plain data
+  server.py      stdlib http.server, loopback only, two JSON endpoints
+  ui/            index.html, app.css, app.js — no framework, no build step
   cli.py         argparse front end, JSON mode, colours, exit codes
-tests/           30 unit + CLI tests, run with the stdlib
-bench/           measure.py reproduces the table above
+tests/           44 unit, server and CLI tests, run with the stdlib
+bench/           measure.py reproduces the memory table
+assets/          screenshots used above
 ```
 
-Roughly 1,700 lines including tests and docs. Most of it is `lexicons.py`, which is data.
+Roughly 3,400 lines including tests, UI and docs. Most of the Python is `lexicons.py`, which is data.
 
 ## Development
 
 ```sh
 make test    # python3 -m unittest discover -s tests -v
 make bench   # score movement + peak RSS
+make serve   # local UI on 127.0.0.1:8765
 ```
 
-The tests check the range the scores land in (AI fixture > 70, human fixture < 25), that a rewrite cuts at least 25 points, that no cliché survives a strong pass, that paragraph and bullet structure is preserved, that output is deterministic and idempotent, and that the CLI flag contract holds.
+The tests check the range the scores land in, that a rewrite cuts at least 25 points, that no cliché survives a strong pass, that paragraph and bullet structure is preserved, that output is deterministic and idempotent, that split points never produce fragments, that the HTTP API validates input, and that the CLI flag contract holds.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the three kinds of change this project wants.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the kinds of change this project wants.
 
 ## Contributors
 

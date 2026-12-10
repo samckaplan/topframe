@@ -82,6 +82,22 @@ class HumanizeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             humanize("hello there friend", "ludicrous")
 
+    def test_dash_before_a_clause_becomes_a_semicolon(self):
+        out = humanize("The plan is about scope \u2014 it is about patience.", "light")["text"]
+        self.assertIn("; it", out)
+        self.assertNotIn("\u2014", out)
+
+    def test_split_never_leaves_a_bare_participle_fragment(self):
+        text = "The work is finally effective, and being honest about what is not working."
+        out = humanize(text, "strong")["text"]
+        self.assertNotIn("And being", out)
+
+    def test_modern_model_text_also_moves(self):
+        before = detect(fixture("ai_sample2.txt"))["score"]
+        out = humanize(fixture("ai_sample2.txt"), "strong")["text"]
+        after = detect(out)["score"]
+        self.assertLess(after, before - 8)
+
     def test_empty_input(self):
         self.assertEqual(humanize("")["text"], "")
         self.assertEqual(humanize("   ")["text"], "")

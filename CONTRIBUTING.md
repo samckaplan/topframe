@@ -12,6 +12,9 @@ Small project, small surface area. Most changes are one of three things:
    values: what a human typically writes, and what a model typically writes.
    Keep the weights summing to 1.0 (there is a test for this).
 3. **A bug fix.** Reproduce it in a test first, then fix it.
+4. **A UI change.** `topframe/ui/` is plain HTML, CSS and JS with no build step
+   and no framework. Keep it that way: no CDN links, no web fonts, no bundler.
+   Add a screenshot to `assets/` if you change the layout meaningfully.
 
 ## Rules of the road
 
@@ -27,8 +30,9 @@ Small project, small surface area. Most changes are one of three things:
 ## Running things
 
 ```sh
-make test     # unit tests
+make test     # unit + server + CLI tests
 make bench    # score movement + peak RSS
+make serve    # the web UI on http://127.0.0.1:8765
 ```
 
 ## Pull requests
