@@ -25,6 +25,8 @@ CLICHES = (
     "at the end of the day", "needless to say", "when it comes to", "that being said",
     "first and foremost", "in the realm of", "pivotal role", "underscores the importance",
     "transformative potential", "rich tapestry", "seamless experience",
+    "serves as a", "stands as a", "is paramount", "multifaceted", "intricate",
+    "elevate your", "curated", "bespoke", "groundbreaking", "pioneering",
     "it is crucial to", "one of the most important aspects", "the key takeaway",
     "unlock the full potential", "a deeper understanding of", "in the grand scheme",
 )
@@ -226,6 +228,24 @@ REPLACEMENTS = (
     ("synergy", "overlap"),
     ("a proliferation of", "a lot of"),
     ("in a nutshell,", "simply,"),
+    ("serves as", "is"),
+    ("serve as", "are"),
+    ("stands as", "is"),
+    ("stood as", "was"),
+    ("boasts", "has"),
+    ("boast", "have"),
+    ("showcases", "shows"),
+    ("showcase", "show"),
+    ("demonstrates", "shows"),
+    ("demonstrate", "show"),
+    ("constitutes", "is"),
+    ("encompasses", "covers"),
+    ("necessitates", "needs"),
+    ("exhibits", "shows"),
+    ("emphasizes", "stresses"),
+    ("endeavors", "tries"),
+    ("utilizing", "using"),
+    ("leveraging", "using"),
     ("utilize", "use"),
     ("utilise", "use"),
     ("leverage", "use"),
@@ -337,4 +357,19 @@ SPLIT_MARKERS = (
     (", creating ", "That creates "),
     (", resulting in ", "That results in "),
     ("; ", None),
+)
+
+# Adverbs that models lean on. Deleting them rarely changes meaning.
+INTENSIFIERS = (
+    "highly", "extremely", "incredibly", "remarkably", "particularly",
+    "notably", "significantly", "substantially", "considerably", "arguably",
+    "undoubtedly", "undeniably", "truly", "utterly",
+)
+
+# Verbs where "that" is optional in English. Humans drop it constantly;
+# models almost never do.
+THAT_VERBS = (
+    "shows", "show", "suggests", "suggest", "indicates", "indicate",
+    "means", "proves", "prove", "believes", "believe", "thinks", "think",
+    "said", "say", "found", "finds", "noted", "notes", "confirms", "confirm",
 )

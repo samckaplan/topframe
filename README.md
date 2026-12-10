@@ -40,6 +40,18 @@ If `topframe` is not found after `pip install .`, you are either outside a
 virtualenv or `~/.local/bin` / `~/Library/Python/*/bin` is not on `PATH`. The
 `./bin/topframe` launcher above has no such problem.
 
+## macOS app
+
+There is a double-clickable launcher for the UI:
+
+```sh
+./packaging/macos/install-app.sh     # installs /Applications/Topframe.app
+```
+
+Or just `make app`. It starts the server on the first free port and opens the
+browser; if the server is already up it only opens a tab. Quit the server with
+`pkill -f "topframe serve"`.
+
 ## The web UI
 
 ```sh
@@ -119,12 +131,16 @@ Why these? Model output is *rhythmically flat*: same-length sentences, same open
 
 A fixed pipeline of string passes, applied in order. No generation, so it cannot invent a fact, a name, or a citation.
 
-1. **Contractions.** `it is → it's`, `do not → don't`, `would have → would've`, and about 50 more.
-2. **Plain words.** ~180 phrase rules: `delve into → dig into`, `leverage → use`, `a myriad of → a lot of`, `prior to → before`, `in order to → to`, `utilize → use`.
+1. **Contractions.** `it is → it's`, `do not → don't`, `would have → would've`, and 49 in total.
+2. **Plain words.** ~185 phrase rules: `delve into → dig into`, `leverage → use`, `serves as → is`, `prior to → before`, `utilize → use`.
 3. **Cliché removal.** `Furthermore, → And`, `In conclusion, → So,`, `It is important to note that → Note that`, `In today's fast-paced world, → (gone)`. Comma-suffixed rules only fire at the start of a sentence, so they cannot mangle a clause.
-4. **Dash cleanup.** Em dashes become commas — or semicolons when the dash introduces a new clause (`location — it's about` → `location; it's about`).
-5. **Sentence surgery** (medium/strong). Long compound sentences are split at `, and`, `, so`, `; ` and participial tails (`, making` → `. That makes`). Split points are chosen to leave a *short* clause where possible, because that is what creates rhythm. Splits that would leave a fragment (`And being honest…`) are skipped.
-6. **Short-sentence joins** (strong). Two five-word sentences starting with a pronoun get folded into one compound sentence, then openers are varied with markers the detector does not count as machine transitions.
+4. **Tightening.** Drops the optional "that" after reporting verbs (`shows that the plan works` → `shows the plan works`) and deletes 14 over-used intensifiers (`significantly`, `highly`, `notably`), never after "a"/"an".
+5. **Dash cleanup.** A short em-dash aside becomes a parenthetical (`workflows — from emails to reports — has` → `workflows (from emails to reports) has`); a dash introducing a clause becomes a semicolon.
+6. **Sentence surgery** (medium/strong). Long compound sentences split at `, and`, `, so`, `; ` and participial tails (`, making` → `. That makes`). Split points are chosen to leave a *short* clause where possible, because that is what creates rhythm. Splits that would leave a fragment (`And being honest…`) are skipped. Paragraphs over ~110 words get broken in two.
+7. **Short-sentence joins** (strong). Two very short sentences starting with a pronoun get folded into one compound sentence, then openers are varied with markers the detector does not count as machine transitions.
+
+The reasoning behind each pass, and the research it comes from, is in
+[docs/HOW-HUMANS-WRITE.md](docs/HOW-HUMANS-WRITE.md).
 
 Levels: `light` = passes 1–4, `medium` = + splits, `strong` = + joins and openers. Everything is seeded and deterministic: the same input and seed produce byte-identical output. `--json` returns a count of what each pass actually changed, and the UI renders it as chips.
 
@@ -135,7 +151,7 @@ The humanizer is honest about its own effect: it re-scores the result, and both 
 This is the part that matters most, so read it twice.
 
 - **A score is a style hint, not an authorship verdict.** Detectors disagree with each other constantly. This tool, GPTZero, Turnitin, and a language model's own guess can hand you four different answers on the same paragraph. Any tool claiming 99% accuracy on AI detection is selling something.
-- **This is not built to beat a specific detector, and it won't.** Commercial detectors are retrained against rewriters, so a tool tuned to fool one is obsolete by the next release. `topframe` improves the writing itself: fewer tells, more natural rhythm, plainer wording. That travels better than any trick.
+- **This is not built to beat a specific detector, and it won't.** GPTZero's public documentation describes a deep-learning sentence classifier plus a "Paraphraser Shield" trained against exactly this kind of rewriting. A rules engine changes surface style; it does not change another model's probability score for the text. If a detector still says "AI" after a rewrite, that is expected, and [docs/HOW-HUMANS-WRITE.md](docs/HOW-HUMANS-WRITE.md) explains what it is reacting to and what a rewriter can't reach.
 - **No invisible-character games.** Zero-width spaces, homoglyphs and similar steganography are not implemented here and will not be. They are detection evasion rather than writing improvement, they break copy-paste, and they are exactly what the `[hidden]`-style hacks deserve.
 - **Rewrite quality is bounded by the rules.** It preserves meaning, but rule-based edits can produce stiff or slightly odd phrasing. Read the output. The rulebook is small enough to audit; if a rule makes bad text, delete the rule.
 - **Do not use it to misrepresent authorship.** Cleaning up your own draft, tightening your tone, or checking whether your writing *looks* machine-generated are all fine. Submitting work that claims an author it does not have is not, and the tool is not designed to be good at that.
@@ -153,12 +169,14 @@ topframe/
   server.py      stdlib http.server, loopback only, two JSON endpoints
   ui/            index.html, app.css, app.js — no framework, no build step
   cli.py         argparse front end, JSON mode, colours, exit codes
-tests/           44 unit, server and CLI tests, run with the stdlib
+docs/            HOW-HUMANS-WRITE.md — the research behind the rules
+packaging/macos/ install-app.sh builds /Applications/Topframe.app
+tests/           49 unit, server and CLI tests, run with the stdlib
 bench/           measure.py reproduces the memory table
 assets/          screenshots used above
 ```
 
-Roughly 3,400 lines including tests, UI and docs. Most of the Python is `lexicons.py`, which is data.
+Roughly 3,600 lines including tests, UI and docs. Most of the Python is `lexicons.py`, which is data.
 
 ## Development
 
@@ -166,6 +184,7 @@ Roughly 3,400 lines including tests, UI and docs. Most of the Python is `lexicon
 make test    # python3 -m unittest discover -s tests -v
 make bench   # score movement + peak RSS
 make serve   # local UI on 127.0.0.1:8765
+make app     # build and install Topframe.app
 ```
 
 The tests check the range the scores land in, that a rewrite cuts at least 25 points, that no cliché survives a strong pass, that paragraph and bullet structure is preserved, that output is deterministic and idempotent, that split points never produce fragments, that the HTTP API validates input, and that the CLI flag contract holds.

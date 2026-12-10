@@ -108,6 +108,34 @@ class Humanizer:
             text = regex.sub(swap, text)
         return text
 
+    def _trim_intensifiers(self, text: str) -> str:
+        """Drop adverbs models lean on ("highly", "significantly").
+
+        Skipped after an article, so "a highly effective team" does not become
+        "a effective team".
+        """
+        pattern = re.compile(
+            r"\b(?:" + "|".join(lx.INTENSIFIERS) + r")\s+", re.IGNORECASE
+        )
+
+        def swap(match: "re.Match[str]") -> str:
+            before = text[:match.start()].rstrip().lower()
+            if before.endswith(" a") or before.endswith(" an"):
+                return match.group(0)
+            self.stats["intensifiers"] += 1
+            return ""
+
+        return pattern.sub(swap, text)
+
+    def _drop_that(self, text: str) -> str:
+        """Humans drop the optional "that"; models almost never do."""
+        pattern = re.compile(
+            r"\b(" + "|".join(lx.THAT_VERBS) + r")\s+that\b", re.IGNORECASE
+        )
+        text, count = pattern.subn(r"\1", text)
+        self.stats["tightened"] += count
+        return text
+
     def _fix_dashes(self, text: str) -> str:
         n = text.count("\u2014")
         if not n:
@@ -270,16 +298,56 @@ class Humanizer:
                 continue
             body = self._contract(body)
             body = self._de_cliche(body)
+            body = self._trim_intensifiers(body)
+            body = self._drop_that(body)
             body = self._fix_dashes(body)
             out_lines.append(prefix + self._process_line(body))
         para = "\n".join(out_lines)
         return _SPACE_BEFORE_PUNCT.sub(r"\1", para)
 
+    def _split_long_paragraph(self, paragraph: str, limit: int = 110) -> List[str]:
+        """Break a wall of text into two paragraphs, the way people do.
+
+        Paragraph length is one of the signals a rewrite can move safely: real
+        documents mix short and long paragraphs, machine drafts tend to march
+        along at one uniform size.
+        """
+        if self.level == "light" or "\n" in paragraph:
+            return [paragraph]
+        if len(tx.words(paragraph)) <= limit:
+            return [paragraph]
+        sents = tx.split_paragraph(paragraph)
+        if len(sents) < 4:
+            return [paragraph]
+
+        total = len(tx.words(paragraph))
+        best_index = None
+        best_delta = 10 ** 9
+        running = 0
+        for index, sentence in enumerate(sents[:-1], 1):
+            running += len(tx.words(sentence))
+            if running < 40 or total - running < 40:
+                continue
+            delta = abs(running - total * 0.55)
+            if delta < best_delta:
+                best_delta = delta
+                best_index = index
+        if best_index is None:
+            return [paragraph]
+
+        self.stats["paragraph_breaks"] += 1
+        return [
+            " ".join(sents[:best_index]),
+            " ".join(sents[best_index:]),
+        ]
+
     def run(self, text: str) -> str:
         paras = tx.paragraphs(text)
         if not paras:
             return ""
-        out = [self._process_paragraph(p) for p in paras]
+        out: List[str] = []
+        for paragraph in paras:
+            out.extend(self._split_long_paragraph(self._process_paragraph(paragraph)))
         cleaned = [_MULTI_SPACE.sub(" ", p) for p in out]
         cleaned = [p.strip() for p in cleaned]
         return "\n\n".join(p for p in cleaned if p)

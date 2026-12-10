@@ -72,6 +72,9 @@
     openers: "openers",
     merges: "joins",
     parentheticals: "asides",
+    intensifiers: "intensifiers",
+    tightened: "tightened",
+    paragraph_breaks: "paragraph breaks",
   };
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

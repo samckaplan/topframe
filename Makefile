@@ -1,4 +1,4 @@
-.PHONY: test bench serve check install clean
+.PHONY: test bench serve app check install clean
 
 test:
 	python3 -m unittest discover -s tests -v
@@ -8,6 +8,9 @@ bench:
 
 serve:
 	python3 -m topframe serve --port 8765
+
+app:
+	./packaging/macos/install-app.sh
 
 install:
 	python3 -m pip install --user .

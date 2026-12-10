@@ -104,6 +104,22 @@ class HumanizeTests(unittest.TestCase):
         after = detect(out)["score"]
         self.assertLess(after, before - 8)
 
+    def test_intensifiers_are_trimmed_but_articles_stay_grammatical(self):
+        out = humanize("It was significantly better and a highly effective plan.", "medium")["text"]
+        self.assertIn("It was better", out)
+        self.assertIn("a highly effective", out)
+
+    def test_optional_that_is_dropped(self):
+        out = humanize("The study shows that the plan works.", "medium")["text"]
+        self.assertIn("shows the plan", out)
+
+    def test_a_wall_of_text_is_broken_into_paragraphs(self):
+        line = "This is a fairly ordinary sentence about a topic that keeps going for a while. "
+        text = (line * 9).strip()
+        self.assertGreater(len(text.split()), 110)
+        out = humanize(text, "medium")["text"]
+        self.assertEqual(len(out.split("\n\n")), 2)
+
     def test_empty_input(self):
         self.assertEqual(humanize("")["text"], "")
         self.assertEqual(humanize("   ")["text"], "")
