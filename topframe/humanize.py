@@ -22,6 +22,24 @@ _EM_DASH = re.compile(r"[ \t]*\u2014[ \t]*")
 _MULTI_SPACE = re.compile(r"[ \t]{2,}")
 
 # Openers that are safe to lowercase when a marker is prefixed to them.
+_AUXILIARIES = {
+    "is", "are", "was", "were", "be", "been", "being", "has", "have", "had",
+    "does", "do", "did", "can", "will", "would", "should", "could", "may",
+    "might", "must",
+}
+
+
+def _has_verb(tokens: List[str]) -> bool:
+    """Cheap verb test: enough to tell a clause from a bare noun phrase."""
+    for token in tokens:
+        word = token.lower()
+        if word in _AUXILIARIES or word in lx.VERBS:
+            return True
+        if len(word) > 4 and word.endswith("ed"):
+            return True
+    return False
+
+
 _LOWERCASE_SAFE = {
     "the", "this", "it", "in", "these", "there", "as", "for", "by", "a", "an",
     "their", "they", "its", "most", "many", "such", "at", "on", "from", "to",
@@ -102,6 +120,10 @@ class Humanizer:
             regex = re.compile(r"\b" + re.escape(src) + r"\b(?!\s*,)", re.IGNORECASE)
 
             def swap(match: "re.Match[str]", repl: str = dst) -> str:
+                previous = text[:match.start()].rstrip().lower().split(" ")[-1]
+                if previous in lx.COMPLEMENT_HEADS:
+                    # "who we are" -> "who we're" is ungrammatical.
+                    return match.group(0)
                 self.stats["contractions"] += 1
                 return _case_like(match.group(0), repl)
 
@@ -179,12 +201,22 @@ class Humanizer:
                 right_words = len(tx.words(sentence[start + len(marker):]))
 
                 tail = sentence[start + len(marker):].lstrip()
-                first = (tx.words(tail) or [""])[0].lower().split("'")[0]
-                if lead in ("And ", "But ", "So ", "Yet ") and first not in lx.SUBJECT_STARTS:
-                    # ", and being honest" would split into the fragment
-                    # "And being honest", so skip this point.
-                    start = sentence.find(marker, start + 1)
-                    continue
+                tail_words = tx.words(tail)
+                first = (tail_words or [""])[0].lower().split("'")[0]
+                if lead in ("And ", "But ", "So ", "Yet "):
+                    # Both halves have to be clauses. "The spices of Asia, the
+                    # dishes of Italy, and the stews of Europe" has no verb on
+                    # the left, so splitting it leaves a fragment.
+                    left_is_clause = _has_verb(tx.words(sentence[:start]))
+                    if first in lx.PRONOUN_STARTS:
+                        right_is_clause = True
+                    elif first in ("the", "a", "an"):
+                        right_is_clause = _has_verb(tail_words[:5])
+                    else:
+                        right_is_clause = False
+                    if not (left_is_clause and right_is_clause):
+                        start = sentence.find(marker, start + 1)
+                        continue
 
                 if left_words >= 5 and right_words >= 4:
                     distance = abs(start - want)

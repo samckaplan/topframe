@@ -120,6 +120,22 @@ class HumanizeTests(unittest.TestCase):
         out = humanize(text, "medium")["text"]
         self.assertEqual(len(out.split("\n\n")), 2)
 
+    def test_compound_subject_is_not_split_into_a_fragment(self):
+        text = ("The spices of Asia, the dishes of Italy, and the stews of Europe "
+                "all reflect local history.")
+        out = humanize(text, "strong")["text"]
+        self.assertNotIn("And the stews of Europe all reflect", out)
+
+    def test_relative_clause_is_not_contracted(self):
+        out = humanize("That is what makes us who we are.", "medium")["text"]
+        self.assertIn("who we are", out)
+        self.assertNotIn("who we're", out)
+
+    def test_described_as_rule_keeps_the_subject_first(self):
+        out = humanize("Food is often described as a universal language.", "medium")["text"]
+        self.assertNotIn("Food people call it", out)
+        self.assertIn("Food is often called", out)
+
     def test_empty_input(self):
         self.assertEqual(humanize("")["text"], "")
         self.assertEqual(humanize("   ")["text"], "")

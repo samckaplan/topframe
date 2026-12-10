@@ -114,6 +114,20 @@ REPLACEMENTS = (
     ("at the end of the day,", "in the end,"),
     ("when it comes to", "with"),
     ("in order to", "to"),
+    ("in a fast-paced, increasingly digital world", "in a world that never logs off"),
+    ("in ways few other experiences can match", "in a way almost nothing else does"),
+    ("deeply intertwined with", "tied up with"),
+    ("finally,", "and"),
+    ("beyond preserving heritage", "beyond that"),
+    ("most profound forces", "deepest forces"),
+    ("one of humanity's oldest rituals", "one of the oldest things we do"),
+    ("can instantly transport a person back in time", "can put you right back there"),
+    ("strips away social barriers", "drops the usual walls"),
+    ("fosters a sense of belonging", "makes people feel they belong"),
+    ("is often described as", "is often called"),
+    ("passed down survival wisdom", "handed down what they had learned"),
+    ("a primary vessel for", "a carrier of"),
+    ("most resilient pieces of culture", "most stubborn parts of a culture"),
     ("a number of", "several"),
     ("in the event that", "if"),
     ("prior to", "before"),
@@ -329,12 +343,31 @@ MERGE_STARTS = ("it ", "they ", "this ", "that ", "these ", "those ",
 # After ", and" a sentence only stays a sentence if a real subject follows.
 # "and being honest" would become the fragment "And being honest", so those
 # splits are skipped.
-SUBJECT_STARTS = (
-    "it", "they", "we", "you", "he", "she", "i", "this", "that", "these",
-    "those", "there", "the", "a", "an", "our", "their", "his", "her", "its",
-    "my", "your", "most", "many", "some", "both", "all", "each", "every",
-    "few", "several", "no", "one", "two", "three", "any",
+# After ", and" a split only stays a sentence when a pronoun subject follows.
+# Articles are excluded on purpose: "the spices..., and the stews..." is a
+# compound subject, and splitting it produces a fragment.
+PRONOUN_STARTS = ("it", "they", "we", "you", "he", "she", "i", "this", "that",
+                  "these", "those", "there")
+
+# Rough verb detector for split validation. Suffix heuristics in humanize.py
+# catch most regular past tense forms; this list catches the irregulars and
+# common present-tense verbs.
+VERBS = (
+    "show", "reflect", "make", "made", "give", "gave", "take", "took", "get",
+    "got", "go", "went", "come", "came", "see", "saw", "know", "knew", "think",
+    "thought", "say", "said", "tell", "told", "find", "found", "use", "used",
+    "need", "want", "help", "keep", "kept", "become", "became", "provide",
+    "allow", "create", "build", "work", "live", "move", "carry", "hold",
+    "serve", "play", "feel", "felt", "believe", "seem", "appear", "look",
+    "try", "start", "begin", "continue", "grow", "change", "turn", "lead",
+    "bring", "offer", "mean", "matter", "remain", "include", "share",
+    "preserve", "connect", "foster", "encourage", "reduce", "keep", "strips",
+    "nourishes", "enriches", "sustains", "evoke", "adapt", "migrate",
 )
+
+# A contraction right after one of these would break a complement clause
+# ("who we are" must not become "who we're").
+COMPLEMENT_HEADS = ("who", "what", "where", "when", "why", "how")
 
 # A dash followed by one of these starts a new clause, so a semicolon is the
 # grammatical replacement rather than a comma.
