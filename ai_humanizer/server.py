@@ -1,7 +1,7 @@
 """Local web UI for ai-humanizer.
 
 Deliberately boring transport: ``http.server`` from the standard library, bound
-to loopback, serving static files and one JSON endpoint. No Flask, no Node, no
+to loopback, serving static files and JSON endpoints. No Flask, no Node, no
 bundler, no CDN.
 """
 
@@ -13,8 +13,9 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional, Tuple
 
-from . import __version__
+from . import LocalModelError, __version__
 from .humanize import LEVELS, humanize
+from .local_models import model_options, rewrite_with_model
 
 _UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
 _MAX_BODY = 4 * 1024 * 1024
@@ -68,6 +69,9 @@ class _Handler(BaseHTTPRequestHandler):
         except ValueError:
             self._error(400, "bad Content-Length")
             return None
+        if length < 0:
+            self._error(400, "bad Content-Length")
+            return None
         if length > _MAX_BODY:
             self._error(413, "text too large (limit is 4 MB)")
             return None
@@ -82,6 +86,14 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         return payload
 
+    def _local_request(self) -> bool:
+        port = self.server.server_port
+        hosts = {f"{host}:{port}" for host in ("127.0.0.1", "localhost")}
+        host = self.headers.get("Host")
+        origin = self.headers.get("Origin")
+        return (self.client_address[0] == "127.0.0.1" and host in hosts
+                and (origin is None or origin == f"http://{host}"))
+
     def do_HEAD(self) -> None:  # noqa: N802
         self.do_GET()
 
@@ -95,6 +107,16 @@ class _Handler(BaseHTTPRequestHandler):
                 "rss_mb": round(_rss_mb(), 1),
                 "levels": sorted(LEVELS),
             })
+            return
+
+        if path == "/api/models":
+            if not self._local_request():
+                self._error(403, "Local models are available from the loopback UI only.")
+                return
+            try:
+                self._json(200, {"models": model_options()})
+            except LocalModelError as err:
+                self._error(err.status, str(err))
             return
 
         name = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
@@ -127,12 +149,26 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         level = payload.get("level", "medium")
-        if level not in LEVELS:
+        if not isinstance(level, str) or level not in LEVELS:
             self._error(400, "level must be one of: " + ", ".join(sorted(LEVELS)))
             return
         seed = payload.get("seed", 7)
         if not isinstance(seed, int) or isinstance(seed, bool):
             self._error(400, "seed must be an integer")
+            return
+
+        model = payload.get("model")
+        if model is not None:
+            if not isinstance(model, str) or not model.strip():
+                self._error(400, "'model' must be a nonempty string")
+                return
+            if not self._local_request() or self.headers.get_content_type() != "application/json":
+                self._error(403, "Local models require a loopback JSON request.")
+                return
+            try:
+                self._json(200, rewrite_with_model(text, model, level=level, seed=seed))
+            except LocalModelError as err:
+                self._error(err.status, str(err))
             return
 
         try:

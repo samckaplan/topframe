@@ -1,0 +1,4 @@
+The 12B completion prompt in ai_humanizer/local_models.py is adapted from
+humanizer/promptfmt.py in sgaofen/humanizer-local-model (also used by Feather
+Humanizer). Copyright 2026 Stephen Yu. Licensed under Apache License 2.0
+(see LICENSE.feather). The prompt is used here with Ollama's local API.

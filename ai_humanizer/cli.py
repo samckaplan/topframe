@@ -8,7 +8,7 @@ import resource
 import sys
 from typing import Optional
 
-from . import __version__
+from . import LocalModelError, __version__
 from . import text as tx
 
 # importlib rather than "from . import humanize" because the package shadows
@@ -42,7 +42,12 @@ def _read_source(path: Optional[str]) -> str:
 
 def cmd_humanize(args: argparse.Namespace) -> int:
     text = _read_source(args.file)
-    result = humanizer.humanize(text, level=args.level, seed=args.seed)
+    if args.model is not None:
+        from .local_models import rewrite_with_model
+
+        result = rewrite_with_model(text, args.model, level=args.level, seed=args.seed)
+    else:
+        result = humanizer.humanize(text, level=args.level, seed=args.seed)
 
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
@@ -52,7 +57,10 @@ def cmd_humanize(args: argparse.Namespace) -> int:
     else:
         print(str(result["text"]))
 
-    if not args.quiet and not args.json:
+    if not args.quiet and not args.json and args.model is not None:
+        for warning in result["warnings"]:
+            print("[ai-humanizer] " + warning, file=sys.stderr)
+    elif not args.quiet and not args.json:
         changes = result["changes"]
         label = ", ".join("%s=%d" % (k, v) for k, v in sorted(changes.items())) or "no rules fired"
         print("[ai-humanizer] level=%s  %s" % (args.level, label), file=sys.stderr)
@@ -91,22 +99,43 @@ def cmd_serve(args: argparse.Namespace) -> int:
     )
 
 
+def cmd_models(args: argparse.Namespace) -> int:
+    from .local_models import installed_models
+
+    for name in installed_models():
+        print(name)
+    return 0
+
+
+def cmd_providers(args: argparse.Namespace) -> int:
+    from .providers import cloud_presets
+
+    print(json.dumps(cloud_presets(), indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=BANNER,
-        description="Rule-based rewriting. No model, no network.",
+        description="Local rewriting with quick rules or a dedicated Humanizer model.",
     )
     parser.add_argument("--version", action="version", version="ai-humanizer " + __version__)
     subs = parser.add_subparsers(dest="command", required=True)
 
-    h = subs.add_parser("humanize", help="rewrite text with deterministic rules")
+    h = subs.add_parser("humanize", help="rewrite text with quick rules or a local Humanizer model")
     h.add_argument("file", nargs="?", help="path to a text file, or - for stdin")
+    h.add_argument("--model", metavar="NAME", help="use an installed Hugging Face Humanizer model")
     h.add_argument("--level", choices=sorted(humanizer.LEVELS), default="medium")
     h.add_argument("--seed", type=int, default=7, help="seed for the few randomised choices")
     h.add_argument("-o", "--output", help="write the result to a file")
     h.add_argument("--json", action="store_true", help="emit the rewrite and change counts as JSON")
     h.add_argument("-q", "--quiet", action="store_true", help="suppress the stderr summary")
     h.set_defaults(func=cmd_humanize)
+
+    subs.add_parser("models", help="list supported local Humanizer models").set_defaults(func=cmd_models)
+    subs.add_parser("providers", help="show free-tier cloud config without making requests").set_defaults(
+        func=cmd_providers
+    )
 
     b = subs.add_parser("bench", help="timing and peak RSS on a sample")
     b.add_argument("--repeat", type=int, default=6, help="scale the built-in sample")
@@ -131,6 +160,9 @@ def main(argv: Optional[list] = None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.func(args) or 0)
+    except LocalModelError as exc:
+        print("ai-humanizer: %s" % exc, file=sys.stderr)
+        return 2
     except FileNotFoundError as exc:
         print("ai-humanizer: cannot read %s" % exc.filename, file=sys.stderr)
         return 2

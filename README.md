@@ -1,13 +1,13 @@
 # ai-humanizer
 
-**Deterministic rewriting for machine-shaped prose. No model, no network, ~11 MB.**
+**Local rewriting with lightweight rules and optional Hugging Face Humanizer models.**
 
 `ai-humanizer` takes text that reads like a model wrote it and edits the surface
 patterns: clichés, inflated vocabulary, uniform rhythm, em-dash soup, missing
 contractions. Every change is a rule you can read in `ai_humanizer/lexicons.py`, so
-it cannot invent a fact, a name, or a citation.
+Quick rules do not use a model or network.
 
-![ai-humanizer's rewrite view with the clean text, change chips and diff tab](assets/ui-rewrite.png)
+![ai-humanizer showing a local Open Humanizer 4B rewrite with the Clean and Diff tabs](assets/ui-rewrite.png)
 
 Detection is deliberately **not** part of this repo. A rewriter should not be
 graded by the logic it optimises, so scoring lives in a separate project:
@@ -15,7 +15,7 @@ graded by the logic it optimises, so scoring lives in a separate project:
 
 ## Install
 
-No dependencies. Run it from a checkout, from any directory:
+Quick rules need only Python 3.9+. Model mode needs a recent Ollama install.
 
 ```sh
 git clone https://github.com/samckaplan/ai-humanizer
@@ -27,8 +27,8 @@ cd ai-humanizer
 Or install the command:
 
 ```sh
-python3 -m venv ~/.venvs/ai-humanizer && ~/.venvs/ai_humanizer/bin/pip install .
-~/.venvs/ai_humanizer/bin/ai-humanizer humanize draft.txt
+python3 -m venv ~/.venvs/ai-humanizer && ~/.venvs/ai-humanizer/bin/pip install .
+~/.venvs/ai-humanizer/bin/ai-humanizer humanize draft.txt
 ```
 
 On macOS there is a double-clickable app:
@@ -50,13 +50,58 @@ ai-humanizer bench                              # timing + peak RSS
 ai-humanizer serve                              # local web UI
 ```
 
-The UI is one flow: paste, pick a strength, hit **Humanize**. You get the clean
-version, a word-level diff, and chips counting what each pass changed. Copy,
-download, or push the result back into the editor.
+Paste a draft, select **Quick rules** or **Local model**, then select **Humanize**.
+Review the clean rewrite or word-level diff. Copy the result, download it, or
+use it as the next draft. Quick rules also count the edits from each pass.
 
-## What it actually does
+## Local models
 
-A fixed pipeline of string passes, applied in order. No generation.
+1. Install [Ollama](https://ollama.com/download). Set
+   [local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+   and restart Ollama. For a terminal-started server, use `OLLAMA_NO_CLOUD=1 ollama serve`.
+2. Pull one model from the table. The pull downloads weights. Rewrites run on your machine.
+3. In the editor, choose **Local model**. Supported installed models appear automatically.
+   Use **Refresh** after installing one. For the CLI, run `ai-humanizer models` and
+   `ai-humanizer humanize draft.txt --model NAME`.
+
+| Model | Download | Install |
+| --- | ---: | --- |
+| [Open Humanizer 4B](https://huggingface.co/akhaliq/open-humanizer-4b) (Q4_K_M) | ~2.5 GB | `ollama pull hf.co/akhaliq/open-humanizer-4b:Q4_K_M` |
+| [GoHumanize 4B](https://huggingface.co/gohumanize/gohumanize-open-humanizer) (Q4_K_M) | ~2.5 GB | `ollama pull hf.co/gohumanize/gohumanize-open-humanizer:Q4_K_M` |
+| [Original Humanizer 12B](https://huggingface.co/jialinyyzz/humanizer) (Q4_K_M) | ~7.6 GB | `ollama pull hf.co/jialinyyzz/humanizer:Q4_K_M` |
+
+For an existing Feather GGUF, put `FROM ./humanizer-12b-Q8_0.gguf` (or the path
+to another 12B quantization) in a `Modelfile`. Run
+`ollama create feather-humanizer:12b -f Modelfile`. Select **Humanizer 12B · Feather** to use the original completion prompt and
+sampling settings. See [NOTICE.feather](NOTICE.feather) for attribution.
+
+The app checks that Ollama reports cloud features disabled before listing models
+or sending drafts. The picker accepts the publisher repos above and the Feather
+import alias. The default Ollama address is `127.0.0.1:11434`. For another local
+port, start ai-humanizer with `AI_HUMANIZER_OLLAMA_PORT=YOUR_PORT`.
+Model mode accepts drafts up to 6 KB (UTF-8) and flags detectable changes to
+numbers, URLs, email addresses, or quotations. Review model output for
+changes in meaning. The 4B options are English-focused. GoHumanize recommends
+short passages and reports occasional dropped numbers in its own evaluation.
+Quick rules remain available for longer drafts.
+
+The compact picks use publisher-provided GGUF files. On December 11, 2026,
+Hugging Face showed about 4,600 monthly downloads for Open Humanizer and 8,600
+for GoHumanize. Download counts measure usage. The publishers report their
+results on different test sets.
+
+### Free-tier provider config
+
+Run `ai-humanizer providers` for preconfigured endpoints for the publishers'
+free Hugging Face demos, [Open Humanizer 4B](https://huggingface.co/spaces/akhaliq/open-humanizer-4b-demo)
+and [Humanizer 12B](https://huggingface.co/spaces/jialinyyzz/humanizer). The
+command detects `HF_TOKEN` without reading account data or printing credentials.
+Demo availability and quotas depend on Hugging Face. Drafts are rewritten locally
+even when a cloud token is present.
+
+## What Quick rules do
+
+A fixed pipeline of string passes, applied in order.
 
 1. **Contractions.** `it is → it's`, `do not → don't`, `would have → would've`, 49 rules.
 2. **Plain words.** ~185 substitutions: `delve into → dig into`, `leverage → use`, `serves as → is`, `prior to → before`.
@@ -67,14 +112,14 @@ A fixed pipeline of string passes, applied in order. No generation.
 7. **Joins and openers** (strong). Two very short sentences starting with a pronoun get folded into one; a few sentences get a human discourse marker.
 
 Levels: `light` = 1–5, `medium` = + splits, `strong` = + joins and openers.
-Everything is seeded: same input and seed produce byte-identical output.
+Quick rules are seeded: same input and seed produce byte-identical output.
 
 The reasoning and sources behind each rule are in
 [docs/HOW-HUMANS-WRITE.md](docs/HOW-HUMANS-WRITE.md).
 
 ## Performance
 
-Peak RSS is the whole process, interpreter included; a bare `python3 -c pass`
+Quick rules peak RSS is the whole process, interpreter included; a bare `python3 -c pass`
 is 7.8 MB, so the tool adds about 3 MB.
 
 | Input | Words | humanize | Peak RSS |
@@ -105,10 +150,12 @@ ai_humanizer/
   text.py        segmentation, tokenising, contraction matching
   humanize.py    the rewrite pipeline and change counters
   lexicons.py    every word list and rule, in plain data
-  server.py      stdlib http.server, loopback only, one JSON endpoint
+  server.py      stdlib http.server and editor endpoints
+  local_models.py  local Ollama discovery, inference, and checks
+  providers.py   cloud config discovery
   ui/            index.html, app.css, app.js — no framework, no build step
   cli.py         argparse front end, JSON mode, colours
-tests/           37 unit, server and CLI tests
+tests/           unit, server and CLI tests
 docs/            HOW-HUMANS-WRITE.md — the research behind the rules
 packaging/macos/ install-app.sh builds /Applications/AI Humanizer.app
 ```
@@ -136,4 +183,4 @@ make app     # build and install AI Humanizer.app
 
 ## License
 
-MIT.
+MIT. Feather completion prompt: Apache 2.0 ([notice](NOTICE.feather)).

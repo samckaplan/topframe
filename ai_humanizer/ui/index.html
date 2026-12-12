@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>ai-humanizer — rule-based humanizer</title>
-<meta name="description" content="Deterministic rewriting for machine-shaped prose. No model, no network.">
+<title>ai-humanizer — local writing editor</title>
+<meta name="description" content="Rewrite drafts locally with quick rules or an installed model.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -21,7 +21,7 @@
     </svg>
     <span class="brand-text">
       <strong>ai-humanizer</strong>
-      <span>rule-based humanizer</span>
+      <span>local writing editor</span>
     </span>
   </a>
   <nav class="top-actions">
@@ -42,17 +42,35 @@
     </div>
 
     <div class="editor-body">
-      <textarea id="input" spellcheck="false" autocomplete="off" placeholder="Paste a draft — then hit Humanize."></textarea>
+      <textarea id="input" aria-labelledby="editor-title" spellcheck="false" autocomplete="off" placeholder="Paste a draft — then hit Humanize."></textarea>
     </div>
 
     <div class="panel-bottom">
-      <div class="strength">
-        <span class="strength-label">rewrite strength</span>
-        <div class="segmented" id="level" role="group" aria-label="Rewriting strength">
-          <button type="button" data-level="light">light</button>
-          <button type="button" data-level="medium" class="is-active">medium</button>
-          <button type="button" data-level="strong">strong</button>
+      <div class="engine-controls">
+        <div class="field">
+          <label class="strength-label" for="rewrite-engine">Engine</label>
+          <select id="rewrite-engine">
+            <option value="rules">Quick rules</option>
+            <option value="model">Local model</option>
+          </select>
         </div>
+        <div class="strength" id="strength-control">
+          <span class="strength-label">Strength</span>
+          <div class="segmented" id="level" role="group" aria-label="Rewriting strength">
+            <button type="button" data-level="light" aria-pressed="false">light</button>
+            <button type="button" data-level="medium" class="is-active" aria-pressed="true">medium</button>
+            <button type="button" data-level="strong" aria-pressed="false">strong</button>
+          </div>
+        </div>
+      </div>
+      <div class="model-controls" id="model-controls" hidden>
+        <div class="row model-row">
+          <label class="strength-label" for="local-model">Model</label>
+          <select id="local-model" aria-describedby="model-status" disabled></select>
+          <button class="btn ghost" id="refresh-models" type="button">Refresh</button>
+        </div>
+        <p class="model-status" id="model-status" role="status"></p>
+        <a class="model-help" href="https://github.com/samckaplan/ai-humanizer#local-models" target="_blank" rel="noreferrer">Local model setup</a>
       </div>
 
       <div class="row">
@@ -63,7 +81,7 @@
         </button>
       </div>
 
-      <p class="privacy"><i class="dot" aria-hidden="true"></i> Runs on this machine. Nothing is uploaded, no model, no API key.</p>
+      <p class="privacy"><i class="dot" aria-hidden="true"></i> Drafts stay on this machine.</p>
     </div>
   </section>
 
@@ -82,12 +100,7 @@
           <path d="M42 60 h36 M60 42 v36" stroke="currentColor" stroke-opacity=".15" stroke-width="2" stroke-linecap="round"/>
         </svg>
         <p class="empty-title">Nothing rewritten yet</p>
-        <p class="empty-text">Paste something on the left and hit <kbd>⌘↵</kbd> or <kbd>ctrl↵</kbd>. You get a cleaner draft, a word-level diff, and a count of what each pass changed.</p>
-        <ul class="empty-list">
-          <li>Deterministic — same input, same output</li>
-          <li>No generation, so it cannot invent facts</li>
-          <li>Offline, ~11 MB, no model</li>
-        </ul>
+        <p class="empty-text">Paste a draft, choose an engine, and select Humanize. Review the result in Clean or Diff.</p>
       </div>
 
       <div id="view" hidden>
@@ -99,6 +112,7 @@
               <button type="button" class="tab" data-tab="diff" role="tab" aria-selected="false">Diff</button>
             </div>
           </div>
+          <p class="rewrite-warning" id="rewrite-warning" role="status" hidden></p>
           <pre class="rewrite-body" id="rewrite-clean"></pre>
           <pre class="rewrite-body diff" id="rewrite-diff" hidden></pre>
           <div class="rewrite-foot">
