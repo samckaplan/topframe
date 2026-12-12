@@ -4,6 +4,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest.mock import patch
 
 from ai_humanizer.server import make_server
 
@@ -35,16 +36,17 @@ class ServerTests(unittest.TestCase):
         with urllib.request.urlopen(self.url(path), timeout=10) as response:
             return response.status, response.headers.get("Content-Type"), response.read()
 
-    def post(self, path, payload):
+    def post(self, path, payload, **headers):
         request = urllib.request.Request(
             self.url(path), data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", **headers},
         )
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
                 return response.status, json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
-            return error.code, json.loads(error.read().decode("utf-8"))
+            with error:
+                return error.code, json.loads(error.read().decode("utf-8"))
 
     def test_index_is_served(self):
         status, content_type, body = self.get("/")
@@ -67,7 +69,8 @@ class ServerTests(unittest.TestCase):
     def test_unknown_path_is_404(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.get("/../ai_humanizer/cli.py")
-        self.assertEqual(caught.exception.code, 404)
+        with caught.exception as error:
+            self.assertEqual(error.code, 404)
 
     def test_health(self):
         status, content_type, body = self.get("/api/health")
@@ -77,6 +80,23 @@ class ServerTests(unittest.TestCase):
         self.assertIn("version", payload)
         self.assertIn("rss_mb", payload)
         self.assertEqual(sorted(payload["levels"]), ["light", "medium", "strong"])
+
+    def test_model_discovery_and_rewrite(self):
+        expected = {"text": "Edited.", "model": "local:latest", "changes": {}, "warnings": []}
+        options = [{"id": "local:latest", "label": "Local", "fixed_settings": False}]
+        with patch("ai_humanizer.server.model_options", return_value=options):
+            _, _, body = self.get("/api/models")
+            self.assertEqual(json.loads(body), {"models": options})
+        with patch("ai_humanizer.server.rewrite_with_model", return_value=expected) as model:
+            self.assertEqual(self.post("/api/humanize", {"text": "Draft.", "model": "local"}), (200, expected))
+            model.assert_called_once_with("Draft.", "local", level="medium", seed=7)
+
+    def test_model_rewrite_rejects_foreign_origin_and_host(self):
+        with patch("ai_humanizer.server.rewrite_with_model") as model:
+            for headers in ({"Origin": "https://example.invalid"}, {"Host": "example.invalid"}):
+                status, _ = self.post("/api/humanize", {"text": "Draft.", "model": "local"}, **headers)
+                self.assertEqual(status, 403)
+            model.assert_not_called()
 
     def test_humanize_returns_text_and_changes(self):
         status, payload = self.post(
@@ -109,7 +129,8 @@ class ServerTests(unittest.TestCase):
         )
         with self.assertRaises(urllib.error.HTTPError) as caught:
             urllib.request.urlopen(request, timeout=10)
-        self.assertEqual(caught.exception.code, 400)
+        with caught.exception as error:
+            self.assertEqual(error.code, 400)
 
     def test_unknown_endpoint_is_404(self):
         status, _ = self.post("/api/detect", {})

@@ -214,7 +214,7 @@ body.is-scrolled .topbar {
   scrollbar-width: thin;
 }
 
-#input::placeholder { color: #4e5668; }
+#input::placeholder { color: var(--muted); }
 
 .panel-bottom {
   flex: none;
@@ -223,13 +223,47 @@ body.is-scrolled .topbar {
   background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.2));
 }
 
-.strength { display: flex; align-items: center; gap: 12px; margin-bottom: 13px; }
+.engine-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 12px; }
+.strength, .field { display: flex; align-items: center; gap: 8px; }
+
+.engine-controls select, .model-controls select {
+  min-height: 38px;
+  padding: 0 8px;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-3);
+  font: inherit;
+  font-size: 13px;
+}
+
+.engine-controls select:focus-visible, .model-controls select:focus-visible, .model-help:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+.model-controls { margin-bottom: 12px; }
+.model-row { flex-wrap: nowrap; }
+.model-row select { flex: 1; min-width: 0; }
+.model-status, .model-help { font-size: 12px; }
+.model-status { color: var(--muted); margin: 5px 0 0; }
+.model-help { display: inline-block; color: var(--muted); text-underline-offset: .2em; }
+.model-help:hover { color: var(--text); }
+
+.rewrite-warning {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--amber);
+  font-size: 13px;
+}
 
 .strength-label {
   font-size: 10.5px;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .segmented {
@@ -723,8 +757,8 @@ kbd {
 /* ---------- responsive ---------- */
 
 @media (max-width: 940px) {
-  html, body { overflow-x: hidden; }
-  body { overflow-y: auto; }
+  html, body { height: auto; min-height: 100%; }
+  body { overflow: visible; }
   .workspace > * { min-width: 0; }
   .results-body { overflow-x: hidden; }
   .row { min-width: 0; }
@@ -749,7 +783,6 @@ kbd {
   .btn.primary kbd { display: none; }
   .btn.secondary { margin-left: 0; }
   .row { gap: 6px; }
-  .panel-bottom .row .btn.ghost { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

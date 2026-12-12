@@ -9,6 +9,13 @@
     input: $("#input"),
     wordCount: $("#word-count"),
     level: $("#level"),
+    strength: $("#strength-control"),
+    rewriteEngine: $("#rewrite-engine"),
+    modelControls: $("#model-controls"),
+    model: $("#local-model"),
+    modelStatus: $("#model-status"),
+    refreshModels: $("#refresh-models"),
+    warning: $("#rewrite-warning"),
     humanize: $("#btn-humanize"),
     sample: $("#btn-sample"),
     clear: $("#btn-clear"),
@@ -27,7 +34,9 @@
     toast: $("#toast"),
   };
 
-  const state = { level: "medium", rewrite: "", busy: false };
+  const state = { level: "medium", rewrite: "", busy: false, cleared: 0 };
+  let preferredModel = "";
+  try { preferredModel = localStorage.getItem("ai-humanizer:model") || ""; } catch {}
 
   const SAMPLE = [
     [
@@ -90,14 +99,59 @@
     els.wordCount.textContent = fmtInt((els.input.value.match(/\S+/g) || []).length);
   }
 
-  function renderRewrite(data) {
+  function updateModelControls() {
+    const useModel = els.rewriteEngine.value === "model";
+    els.modelControls.hidden = !useModel;
+    els.strength.hidden = useModel && els.model.selectedOptions[0]?.dataset.fixed === "true";
+    els.humanize.disabled = state.busy || (useModel && !els.model.value);
+  }
+
+  async function refreshModels() {
+    els.refreshModels.disabled = true;
+    els.model.replaceChildren();
+    els.model.disabled = true;
+    els.modelStatus.textContent = "Checking local Ollama…";
+    updateModelControls();
+    try {
+      const response = await fetch("/api/models");
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || response.statusText);
+      for (const model of data.models) {
+        const option = new Option(model.label, model.id);
+        option.dataset.fixed = String(model.fixed_settings);
+        els.model.add(option);
+      }
+      if (data.models.some((model) => model.id === preferredModel)) els.model.value = preferredModel;
+      els.model.disabled = !data.models.length;
+      showModelStatus();
+    } catch (error) {
+      els.modelStatus.textContent = error.message;
+    } finally {
+      els.refreshModels.disabled = false;
+      updateModelControls();
+    }
+  }
+
+  function showModelStatus() {
+    if (els.model.selectedOptions[0]?.dataset.fixed === "true") {
+      els.modelStatus.textContent = "Uses fixed model settings. Limit 6 KB per draft.";
+    } else {
+      els.modelStatus.textContent = els.model.value ? "Limit 6 KB per draft."
+        : "No supported Humanizer models installed. See setup, then refresh.";
+    }
+  }
+
+  function renderRewrite(data, original) {
     els.empty.hidden = true;
     els.view.hidden = false;
     els.modeChip.hidden = false;
-    els.modeChip.textContent = "rewrite \u00b7 " + data.level;
+    els.modeChip.textContent = data.model ? "local model" : "rules · " + data.level;
+    els.modeChip.title = data.model || "";
+    els.warning.textContent = (data.warnings || []).join(" ");
+    els.warning.hidden = !els.warning.textContent;
     els.clean.textContent = data.text;
 
-    const ops = wordDiff(els.input.value, data.text);
+    const ops = wordDiff(original, data.text);
     els.diff.innerHTML = "";
     if (!ops) {
       els.diff.textContent = "Text too long for an inline diff. Switch to Clean to read the rewrite.";
@@ -130,7 +184,7 @@
       chip.textContent = count + " " + (CHANGE_LABELS[key] || key);
       els.changeChips.appendChild(chip);
     }
-    if (!any) {
+    if (!any && !data.model) {
       const chip = document.createElement("span");
       chip.className = "chip";
       chip.textContent = "no rules fired on this text";
@@ -143,21 +197,28 @@
   async function humanize() {
     const text = els.input.value;
     if (!text.trim()) { toast("Paste some text first."); return; }
-    if (state.busy) return;
+    if (els.humanize.disabled || state.busy) return;
+    const cleared = state.cleared;
+    const model = els.rewriteEngine.value === "model" ? els.model.value : undefined;
+    if (model) els.modelStatus.textContent = "Rewriting locally…";
     state.busy = true;
     els.humanize.classList.add("is-busy");
     els.humanize.disabled = true;
     try {
-      const data = await api("/api/humanize", { text, level: state.level });
+      const data = await api("/api/humanize", { text, level: state.level, model });
+      if (cleared !== state.cleared) return;
       state.rewrite = data.text;
-      renderRewrite(data);
+      renderRewrite(data, text);
+      if (model && els.model.value === model) showModelStatus();
       toast("Rewritten. Review it before you use it.");
     } catch (error) {
-      toast(error.message);
+      if (model && els.model.value === model) els.modelStatus.textContent = error.message;
+      else toast(error.message);
     } finally {
       state.busy = false;
       els.humanize.classList.remove("is-busy");
-      els.humanize.disabled = false;
+      if (cleared !== state.cleared && model && els.model.value === model) showModelStatus();
+      updateModelControls();
     }
   }
 
@@ -244,6 +305,17 @@
   function wire() {
     els.input.addEventListener("input", countWords);
     els.humanize.addEventListener("click", humanize);
+    els.rewriteEngine.addEventListener("change", () => {
+      updateModelControls();
+      if (!els.modelControls.hidden && !els.refreshModels.disabled) refreshModels();
+    });
+    els.refreshModels.addEventListener("click", refreshModels);
+    els.model.addEventListener("change", () => {
+      preferredModel = els.model.value;
+      try { localStorage.setItem("ai-humanizer:model", preferredModel); } catch {}
+      showModelStatus();
+      updateModelControls();
+    });
 
     els.sample.addEventListener("click", () => {
       els.input.value = SAMPLE;
@@ -259,6 +331,8 @@
       els.input.focus();
       els.input.scrollTop = 0;
       state.rewrite = "";
+      state.cleared += 1;
+      els.modeChip.hidden = true;
       els.view.hidden = true;
       els.empty.hidden = false;
     });
@@ -267,7 +341,10 @@
       const button = event.target.closest("button[data-level]");
       if (!button) return;
       state.level = button.dataset.level;
-      $$("button", els.level).forEach((b) => b.classList.toggle("is-active", b === button));
+      $$("button", els.level).forEach((b) => {
+        b.classList.toggle("is-active", b === button);
+        b.setAttribute("aria-pressed", String(b === button));
+      });
     });
 
     els.tabs.addEventListener("click", (event) => {
@@ -317,6 +394,7 @@
 
   wire();
   countWords();
+  updateModelControls();
   health();
   demo();
 })();

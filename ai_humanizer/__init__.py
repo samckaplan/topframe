@@ -14,3 +14,11 @@ from .humanize import humanize
 
 __version__ = "0.3.0"
 __all__ = ["humanize", "__version__"]
+
+
+class LocalModelError(Exception):
+    """An actionable inference or runtime error."""
+
+    def __init__(self, message, status=503):
+        super().__init__(message)
+        self.status = status
