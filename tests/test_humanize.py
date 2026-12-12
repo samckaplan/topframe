@@ -76,6 +76,30 @@ class HumanizeTests(unittest.TestCase):
         out = humanize("The study shows that the plan works.", "medium")["text"]
         self.assertIn("shows the plan", out)
 
+    def test_sentence_split_keeps_quotes_and_parentheses(self):
+        draft = 'Dr. Chen said "We can wait." The team left (they had agreed.) Then we waited.'
+        self.assertEqual(humanize(draft, "light")["text"], draft)
+
+    def test_intensifier_after_opening_article_is_preserved(self):
+        for draft in ("A highly effective team.", "An extremely effective team."):
+            with self.subTest(draft=draft):
+                self.assertEqual(humanize(draft)["text"], draft)
+
+    def test_replacements_keep_unicode_case_matching(self):
+        self.assertEqual(humanize("This is pıvotal.")["text"], "This is key.")
+
+    def test_demonstrative_that_is_preserved(self):
+        for draft in ("They said that.", "The report shows that plan."):
+            with self.subTest(draft=draft):
+                self.assertEqual(humanize(draft)["text"], draft)
+
+    def test_not_only_survives_without_a_pair_in_the_same_sentence(self):
+        draft = "We do not only audit records. We can wait, but also need a plan."
+        self.assertEqual(humanize(draft)["text"], draft)
+        self.assertEqual(humanize("It is not only useful, but also cheap.")["text"], "It's both useful and cheap.")
+        inverted = "Not only is it useful, but also cheap."
+        self.assertEqual(humanize(inverted)["text"], inverted)
+
     def test_paragraph_structure_is_preserved(self):
         text = "First paragraph here, and it is long enough to matter.\n\nSecond one, moreover, is separate."
         out = humanize(text, "strong")["text"]

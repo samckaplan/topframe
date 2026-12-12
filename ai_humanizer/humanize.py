@@ -7,6 +7,7 @@ deterministic text transformation you can read in full.
 
 import random
 import re
+from bisect import bisect_right
 from collections import Counter
 from typing import Dict, List, Optional, Tuple
 
@@ -19,6 +20,7 @@ _BULLET = re.compile(r"^([ \t]*(?:[-*+\u2022]\s+|\d+[.)]\s+|#{1,6}\s+))(.*)$")
 _SPACE_BEFORE_PUNCT = re.compile(r"[ \t]+([,.;:!?])")
 _DOUBLE_COMMA = re.compile(r",\s*,")
 _EM_DASH = re.compile(r"[ \t]*\u2014[ \t]*")
+_DASH_ASIDE = re.compile(r"[ \t]*\u2014[^\u2014]{1,120}?\u2014[ \t]*")
 _MULTI_SPACE = re.compile(r"[ \t]{2,}")
 
 # Openers that are safe to lowercase when a marker is prefixed to them.
@@ -29,15 +31,9 @@ _AUXILIARIES = {
 }
 
 
-def _has_verb(tokens: List[str]) -> bool:
-    """Cheap verb test: enough to tell a clause from a bare noun phrase."""
-    for token in tokens:
-        word = token.lower()
-        if word in _AUXILIARIES or word in lx.VERBS:
-            return True
-        if len(word) > 4 and word.endswith("ed"):
-            return True
-    return False
+def _is_verb(token: str) -> bool:
+    word = token.lower()
+    return word in _AUXILIARIES or word in lx.VERBS or (len(word) > 4 and word.endswith("ed"))
 
 
 _LOWERCASE_SAFE = {
@@ -46,10 +42,40 @@ _LOWERCASE_SAFE = {
 }
 
 
-def _pattern(phrase: str) -> "re.Pattern[str]":
+def _replacement_pattern(phrase: str) -> "re.Pattern[str]":
+    if phrase.endswith(","):
+        return re.compile(r"(^|[.!?][ \t]+|\n)" + re.escape(phrase), re.IGNORECASE)
     head = r"\b" if phrase[:1].isalnum() else ""
     tail = r"\b" if phrase[-1:].isalnum() else ""
     return re.compile(head + re.escape(phrase) + tail, re.IGNORECASE)
+
+
+_REPLACEMENTS = tuple(
+    (phrase.lower() if phrase.isascii() else "", _replacement_pattern(phrase), target)
+    for phrase, target in lx.REPLACEMENTS
+)
+_COMPLEMENT_GUARD = "".join(r"(?<!\b" + head + r"[ \t])" for head in lx.COMPLEMENT_HEADS)
+_CONTRACTIONS = tuple(
+    (re.compile(r"\b" + _COMPLEMENT_GUARD + re.escape(src) + r"\b(?!\s*,)"
+                + (r"(?![ \t]+only\b)" if src.endswith(" not") else ""), re.IGNORECASE), dst)
+    for src, dst in lx.CONTRACTIONS
+)
+# Pair only within the same sentence, and leave inverted clauses intact.
+_NOT_ONLY = re.compile(
+    r"\bnot only[ \t]+"
+    r"(?!(?:is|are|am|was|were|do|does|did|has|have|had|can|could|should|will|would|may|might|must)\b)"
+    r"((?:(?!\bnot only\b)[^.!?\n])+?),?[ \t]+but also[ \t]+",
+    re.IGNORECASE,
+)
+_INTENSIFIER = re.compile(
+    r"\b(an?[ \t]+)?(?:" + "|".join(lx.INTENSIFIERS) + r")[ \t]+", re.IGNORECASE
+)
+# Require an explicit clause starter so "shows that plan" keeps its demonstrative.
+_THAT_CLAUSE = re.compile(
+    r"\b(" + "|".join(lx.THAT_VERBS) + r")[ \t]+that(?=[ \t]+"
+    r"(?:the|a|an|i|you|he|she|it|we|they|there|this|that|these|those|my|your|our|their|his|her|its)\b)",
+    re.IGNORECASE,
+)
 
 
 def _case_like(sample: str, replacement: str) -> str:
@@ -62,10 +88,10 @@ def _case_like(sample: str, replacement: str) -> str:
 
 
 def _capitalise_first_word(sentence: str) -> str:
-    ws = tx.words(sentence)
-    if not ws:
+    match = next(tx.word_matches(sentence), None)
+    if match is None:
         return sentence
-    head = ws[0]
+    head = match[0]
     if head[:1].islower() and head.islower():
         return tx.capitalise(sentence)
     return sentence
@@ -83,78 +109,46 @@ class Humanizer:
     # -- individual passes -------------------------------------------------
 
     def _de_cliche(self, text: str) -> str:
-        for phrase, replacement in lx.REPLACEMENTS:
-            if phrase.endswith(","):
-                # Comma-suffixed entries are sentence openers ("Furthermore,").
-                # Rewriting them mid-clause produces things like "point, plus, is",
-                # so only fire at the start of a sentence.
-                regex = re.compile(
-                    r"(^|[.!?][ \t]+|\n)" + re.escape(phrase), re.IGNORECASE
-                )
-
-                def swap(match: "re.Match[str]", repl: str = replacement) -> str:
-                    self.stats["cliches"] += 1
-                    body = match.group(0)[len(match.group(1)):]
-                    return match.group(1) + _case_like(body, repl)
-
-                text = regex.sub(swap, text)
+        # Regex case folding differs from lower() on some Unicode letters.
+        lowered = text.lower() if text.isascii() else None
+        for phrase, pattern, replacement in _REPLACEMENTS:
+            if lowered is not None and phrase not in lowered:
                 continue
 
-            regex = _pattern(phrase)
-
-            def swap(match: "re.Match[str]", repl: str = replacement) -> str:  # noqa: F811
+            def swap(match: "re.Match[str]", repl: str = replacement) -> str:
                 self.stats["cliches"] += 1
-                return _case_like(match.group(0), repl)
+                # A comma-suffixed opener captures its sentence boundary.
+                prefix = match.group(1) if match.re.groups else ""
+                return prefix + _case_like(match[0][len(prefix):], repl)
 
-            text = regex.sub(swap, text)
-        # "not only X but also Y" -> "both X and Y"
-        text, n = re.subn(
-            r"\bnot only\s+(.*?),?\s+but also\s+", r"both \1 and ", text,
-            flags=re.IGNORECASE,
-        )
+            rewritten = pattern.sub(swap, text)
+            if rewritten is not text:
+                text = rewritten
+                lowered = text.lower() if text.isascii() else None
+        text, n = _NOT_ONLY.subn(r"both \1 and ", text)
         self.stats["cliches"] += n
         return text
 
     def _contract(self, text: str) -> str:
-        for src, dst in lx.CONTRACTIONS:
-            regex = re.compile(r"\b" + re.escape(src) + r"\b(?!\s*,)", re.IGNORECASE)
-
-            def swap(match: "re.Match[str]", repl: str = dst) -> str:
-                previous = text[:match.start()].rstrip().lower().split(" ")[-1]
-                if previous in lx.COMPLEMENT_HEADS:
-                    # "who we are" -> "who we're" is ungrammatical.
-                    return match.group(0)
+        for pattern, replacement in _CONTRACTIONS:
+            def swap(match: "re.Match[str]", repl: str = replacement) -> str:
                 self.stats["contractions"] += 1
-                return _case_like(match.group(0), repl)
+                return _case_like(match[0], repl)
 
-            text = regex.sub(swap, text)
+            text = pattern.sub(swap, text)
         return text
 
     def _trim_intensifiers(self, text: str) -> str:
-        """Drop adverbs models lean on ("highly", "significantly").
-
-        Skipped after an article, so "a highly effective team" does not become
-        "a effective team".
-        """
-        pattern = re.compile(
-            r"\b(?:" + "|".join(lx.INTENSIFIERS) + r")\s+", re.IGNORECASE
-        )
-
         def swap(match: "re.Match[str]") -> str:
-            before = text[:match.start()].rstrip().lower()
-            if before.endswith(" a") or before.endswith(" an"):
-                return match.group(0)
+            if match.group(1):
+                return match[0]
             self.stats["intensifiers"] += 1
             return ""
 
-        return pattern.sub(swap, text)
+        return _INTENSIFIER.sub(swap, text)
 
     def _drop_that(self, text: str) -> str:
-        """Humans drop the optional "that"; models almost never do."""
-        pattern = re.compile(
-            r"\b(" + "|".join(lx.THAT_VERBS) + r")\s+that\b", re.IGNORECASE
-        )
-        text, count = pattern.subn(r"\1", text)
+        text, count = _THAT_CLAUSE.subn(r"\1", text)
         self.stats["tightened"] += count
         return text
 
@@ -166,19 +160,21 @@ class Humanizer:
 
         # A pair of dashes around a short aside is a parenthetical: keep it
         # parenthetical instead of flattening it into two commas.
-        for aside in re.findall(r"[ \t]*\u2014[^\u2014]{1,120}?\u2014[ \t]*", text):
-            inner = aside.strip(" \t\u2014")
-            if 1 <= len(tx.words(inner)) <= 14:
-                text = text.replace(aside, " (" + inner + ") ", 1)
+        def parenthetical(match: "re.Match[str]") -> str:
+            inner = match[0].strip(" \t\u2014")
+            if 1 <= tx.word_count(inner) <= 14:
                 self.stats["parentheticals"] += 1
+                return " (" + inner + ") "
+            return match[0]
+
+        text = _DASH_ASIDE.sub(parenthetical, text)
 
         def swap(match: "re.Match[str]") -> str:
-            tail = text[match.end():]
-            first = (tx.words(tail) or [""])[0].lower().split("'")[0]
-            # "location — it's about scope" needs a semicolon, not a comma.
+            first = tx.first_word(text, match.end()).split("'")[0]
+            # "location — it's about scope" needs a semicolon.
             return "; " if first in lx.CLAUSE_STARTS else ", "
 
-        text = re.sub(r"[ \t]*\u2014[ \t]*", swap, text)
+        text = _EM_DASH.sub(swap, text)
         return _DOUBLE_COMMA.sub(",", text)
 
     def _find_cut(self, sentence: str) -> Optional[Tuple[int, str, Optional[str]]]:
@@ -194,27 +190,28 @@ class Humanizer:
         best_short: Optional[Tuple[int, str, Optional[str]]] = None
         shortest = 10 ** 9
 
+        tokens = []
+        ends = []
+        for match in tx.word_matches(sentence):
+            tokens.append(match[0])
+            ends.append(match.end())
+        first_verb = next((i for i, token in enumerate(tokens) if _is_verb(token)), len(tokens))
+
         for marker, lead in lx.SPLIT_MARKERS:
             start = sentence.find(marker)
             while start != -1:
-                left_words = len(tx.words(sentence[:start]))
-                right_words = len(tx.words(sentence[start + len(marker):]))
+                left_words = bisect_right(ends, start)
+                right_index = bisect_right(ends, start + len(marker))
+                right_words = len(tokens) - right_index
 
-                tail = sentence[start + len(marker):].lstrip()
-                tail_words = tx.words(tail)
-                first = (tail_words or [""])[0].lower().split("'")[0]
                 if lead in ("And ", "But ", "So ", "Yet "):
-                    # Both halves have to be clauses. "The spices of Asia, the
-                    # dishes of Italy, and the stews of Europe" has no verb on
-                    # the left, so splitting it leaves a fragment.
-                    left_is_clause = _has_verb(tx.words(sentence[:start]))
-                    if first in lx.PRONOUN_STARTS:
-                        right_is_clause = True
-                    elif first in ("the", "a", "an"):
-                        right_is_clause = _has_verb(tail_words[:5])
-                    else:
-                        right_is_clause = False
-                    if not (left_is_clause and right_is_clause):
+                    # Both halves must be clauses. Check the right-hand subject
+                    # and its first few words, using the same tokenization.
+                    first = tokens[right_index].lower().split("'")[0] if right_words else ""
+                    right_is_clause = first in lx.PRONOUN_STARTS or (
+                        first in ("the", "a", "an") and any(map(_is_verb, tokens[right_index:right_index + 5]))
+                    )
+                    if first_verb >= left_words or not right_is_clause:
                         start = sentence.find(marker, start + 1)
                         continue
 
@@ -293,7 +290,7 @@ class Humanizer:
             head = tx.first_word(s)
             if head not in _LOWERCASE_SAFE:
                 continue
-            if len(tx.words(s)) > 13 or len(tx.words(s)) < 6:
+            if not 6 <= tx.word_count(s) <= 13:
                 continue
             if s.startswith(("And ", "But ", "So ", "Yet ")):
                 continue
@@ -346,13 +343,13 @@ class Humanizer:
         """
         if self.level == "light" or "\n" in paragraph:
             return [paragraph]
-        if len(tx.words(paragraph)) <= limit:
+        total = tx.word_count(paragraph)
+        if total <= limit:
             return [paragraph]
         sents = tx.split_paragraph(paragraph)
         if len(sents) < 4:
             return [paragraph]
 
-        total = len(tx.words(paragraph))
         best_index = None
         best_delta = 10 ** 9
         running = 0

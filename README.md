@@ -119,15 +119,16 @@ The reasoning and sources behind each rule are in
 
 ## Performance
 
-Quick rules peak RSS is the whole process, interpreter included; a bare `python3 -c pass`
-is 7.8 MB, so the tool adds about 3 MB.
+Run `python3 bench/measure.py` to time medium-strength Quick Rules on the
+sample fixture. This run used Python 3.14.3 on Apple Silicon. Peak RSS includes
+the interpreter.
 
-| Input | Words | humanize | Peak RSS |
+| Input | Words | Rewrite time | Peak RSS |
 | --- | ---: | ---: | ---: |
-| 1.2 KB article | 155 | 7.7 ms | 10.6 MB |
-| 9.3 KB essay | 1,240 | 20.7 ms | 10.8 MB |
-| 69.5 KB long read | 9,300 | 128 ms | 13.0 MB |
-| 695 KB book | 93,000 | 1.27 s | 35.8 MB |
+| 1.2 KB | 155 | 2.6 ms | 25.0 MB |
+| 9.3 KB | 1,240 | 20.4 ms | 25.0 MB |
+| 69.5 KB | 9,300 | 154.8 ms | 25.1 MB |
+| 694.9 KB | 93,000 | 1.46 s | 27.8 MB |
 
 ## Honest limits
 
