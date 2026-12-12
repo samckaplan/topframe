@@ -19,19 +19,17 @@ SOURCE = os.path.join(ROOT, "tests", "fixtures", "ai_sample.txt")
 DRIVER = """
 import json, resource, sys, time
 sys.path.insert(0, %(root)r)
-from ai_humanizer import detect, humanize
+from ai_humanizer import humanize
+from ai_humanizer.text import word_count
 text = open(sys.argv[1], encoding="utf-8").read()
 t0 = time.perf_counter()
-report = detect(text)
-t1 = time.perf_counter()
 humanize(text, "medium")
-t2 = time.perf_counter()
+t1 = time.perf_counter()
 peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 peak = peak / (1024 * 1024) if sys.platform == "darwin" else peak / 1024
 print(json.dumps({
-    "words": report["words"],
-    "detect_ms": (t1 - t0) * 1000,
-    "humanize_ms": (t2 - t1) * 1000,
+    "words": word_count(text),
+    "humanize_ms": (t1 - t0) * 1000,
     "rss_mb": peak,
 }))
 """
@@ -63,15 +61,14 @@ def main() -> int:
     for repeat in (1, 8, 60, 600):
         rows.append(measure(repeat))
 
-    print("| Input | Words | detect | humanize | Peak RSS |")
-    print("| --- | ---: | ---: | ---: | ---: |")
+    print("| Input | Words | humanize | Peak RSS |")
+    print("| --- | ---: | ---: | ---: |")
     for row in rows:
         print(
-            "| %.1f KB | %s | %.1f ms | %.1f ms | %.1f MB |"
+            "| %.1f KB | %s | %.1f ms | %.1f MB |"
             % (
                 row["bytes"] / 1024,
                 format(row["words"], ","),
-                row["detect_ms"],
                 row["humanize_ms"],
                 row["rss_mb"],
             )
